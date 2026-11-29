@@ -1,0 +1,431 @@
+"use client";
+
+import {
+  formatPaiseAsRupees,
+  rupeesToPaise,
+  type CreateExpenseRequest,
+  type CreatePurchaseRequest
+} from "@voicekhata/shared";
+import { CheckCircle2, PackagePlus, Receipt, Wallet } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "../../components/ui/button";
+import { ApiError, createExpense, createPurchase } from "../../lib/api-client";
+import { offlineCounterDb } from "../../lib/offline-db";
+import { enqueueNonSaleMutation, loadCachedProducts } from "../../lib/store-cache-db";
+import { getFeatureLabels } from "../../messages/feature-translations";
+import type { AppLocale } from "../../messages/translations";
+import type { CounterActiveCartBridge } from "../playground/counter-bench.types";
+import { buildPurchaseRequestFromDraft } from "../sync/sync-engine";
+
+interface ExpenseConfirmCardProps {
+  bridge: CounterActiveCartBridge;
+  locale: AppLocale;
+  shopId?: string;
+  isAuthenticated: boolean;
+  isOnline: boolean;
+  onSaved?: () => void | Promise<void>;
+  onOfflineQueued?: () => void | Promise<void>;
+}
+
+export function ExpenseConfirmCard({
+  bridge,
+  locale,
+  shopId,
+  isAuthenticated,
+  isOnline,
+  onSaved,
+  onOfflineQueued
+}: ExpenseConfirmCardProps) {
+  const labels = getFeatureLabels(locale);
+  const parsed = bridge.parsed;
+  const draft = parsed?.draft;
+
+  const initialExpensePaise = parsed
+    ? Math.max(
+        0,
+        parsed.subtotalPaise ||
+          (draft ? draft.paymentSplit.cashPaise + draft.paymentSplit.upiPaise : 0)
+      )
+    : 0;
+
+  const [category, setCategory] = useState<"CASH_EXPENSE" | "OWNER_DRAW">(
+    draft?.expenseCategory ?? "CASH_EXPENSE"
+  );
+  const [paymentMode, setPaymentMode] = useState<"CASH" | "UPI">(
+    draft && draft.paymentSplit.upiPaise > draft.paymentSplit.cashPaise ? "UPI" : "CASH"
+  );
+  const [amountRupees, setAmountRupees] = useState<string>(
+    formatPaiseAsRupees(initialExpensePaise)
+  );
+  const [description, setDescription] = useState<string>(
+    (parsed?.englishSummary || draft?.rawTranscript || "").slice(0, 240)
+  );
+  const [supplierName, setSupplierName] = useState<string>(draft?.customerName ?? "");
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const keyRef = useRef<{ cartId: string; transcript: string; key: string } | null>(null);
+
+  useEffect(() => {
+    if (!parsed || !draft) return;
+    const nextAmt = Math.max(
+      0,
+      parsed.subtotalPaise || draft.paymentSplit.cashPaise + draft.paymentSplit.upiPaise
+    );
+    setCategory(draft.expenseCategory ?? "CASH_EXPENSE");
+    setPaymentMode(
+      draft.paymentSplit.upiPaise > draft.paymentSplit.cashPaise ? "UPI" : "CASH"
+    );
+    setAmountRupees(formatPaiseAsRupees(nextAmt));
+    setDescription((parsed.englishSummary || draft.rawTranscript || "").slice(0, 240));
+    setSupplierName(draft.customerName ?? "");
+    setErrorMsg(null);
+  }, [bridge.activeCartId, draft, parsed]);
+
+  const isPurchaseIntent =
+    draft?.intent === "PURCHASE" ||
+    (draft?.intent === "CORRECTION" && draft.underlyingIntent === "PURCHASE");
+
+  if (!parsed || !draft || (draft.intent !== "EXPENSE" && !isPurchaseIntent)) {
+    return null;
+  }
+
+  const getStableKey = (): string => {
+    const sig = `${bridge.activeCartId}:${draft.intent}:${draft.rawTranscript}`;
+    if (
+      keyRef.current &&
+      keyRef.current.cartId === bridge.activeCartId &&
+      keyRef.current.transcript === sig
+    ) {
+      return keyRef.current.key;
+    }
+    const nextKey =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `galla-${Date.now()}`;
+    keyRef.current = { cartId: bridge.activeCartId, transcript: sig, key: nextKey };
+    return nextKey;
+  };
+
+  if (draft.intent === "EXPENSE") {
+    const handleConfirmExpense = async () => {
+      setErrorMsg(null);
+      const val = Number(amountRupees);
+      if (!Number.isFinite(val) || val <= 0) {
+        setErrorMsg("Expense amount must be greater than ₹0.00.");
+        return;
+      }
+      const trimmedDesc = description.trim();
+      if (!trimmedDesc) {
+        setErrorMsg("Enter a short expense description.");
+        return;
+      }
+
+      const amountPaise = rupeesToPaise(val);
+      const idempotencyKey = getStableKey();
+      const payload: CreateExpenseRequest = {
+        idempotencyKey,
+        category,
+        paymentMode,
+        amountPaise,
+        description: trimmedDesc.slice(0, 240),
+        source: "VOICE",
+        ...(draft.rawTranscript ? { rawTranscript: draft.rawTranscript } : {})
+      };
+
+      setIsSaving(true);
+      try {
+        if (isAuthenticated && shopId && isOnline) {
+          try {
+            await createExpense(payload);
+            keyRef.current = null;
+            await onSaved?.();
+            bridge.markCommittedAndReset(
+              `Saved ${category === "OWNER_DRAW" ? "Owner Draw" : "Expense"} ₹${formatPaiseAsRupees(amountPaise)} to Galla.`
+            );
+            return;
+          } catch (err) {
+            if (
+              err instanceof ApiError &&
+              (err.status === 400 || err.status === 401 || err.status === 409 || err.status === 422)
+            ) {
+              setErrorMsg(err.message);
+              return;
+            }
+          }
+        }
+
+        if (isAuthenticated && shopId) {
+          await enqueueNonSaleMutation({
+            shopId,
+            idempotencyKey,
+            kind: "CREATE_EXPENSE",
+            endpoint: "/api/v1/expenses",
+            method: "POST",
+            label: `${category === "OWNER_DRAW" ? "Owner Draw" : "Expense"}: ${trimmedDesc} (₹${formatPaiseAsRupees(amountPaise)})`,
+            payload: { ...payload, source: "OFFLINE_SYNC" } as unknown as Record<string, unknown>
+          });
+        } else {
+          await offlineCounterDb.pendingDrafts.add({
+            idempotencyKey,
+            rawTranscript: draft.rawTranscript || trimmedDesc,
+            createdAt: new Date().toISOString(),
+            synced: 0,
+            syncStatus: "pending",
+            attemptCount: 0,
+            subtotalPaise: amountPaise,
+            taxPaise: 0,
+            englishSummary: trimmedDesc,
+            draft: {
+              ...draft,
+              expenseCategory: category,
+              paymentSplit: {
+                cashPaise: paymentMode === "CASH" ? amountPaise : 0,
+                upiPaise: paymentMode === "UPI" ? amountPaise : 0,
+                udhaarPaise: 0
+              }
+            }
+          });
+        }
+
+        keyRef.current = null;
+        await onOfflineQueued?.();
+        bridge.markCommittedAndReset(
+          `Queued expense ₹${formatPaiseAsRupees(amountPaise)} offline.`
+        );
+      } finally {
+        setIsSaving(false);
+      }
+    };
+
+    return (
+      <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Wallet className="h-5 w-5 text-amber-800" aria-hidden="true" />
+            <h3 className="text-base font-bold text-slate-900">
+              {labels.counter.expenseCardTitle}
+            </h3>
+          </div>
+          <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+            GALLA
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {(["CASH_EXPENSE", "OWNER_DRAW"] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategory(cat)}
+              className={`min-h-[48px] rounded-xl border px-3.5 text-sm font-semibold ${
+                category === cat
+                  ? "border-slate-900 bg-slate-900 text-white"
+                  : "border-slate-300 bg-white text-slate-800"
+              }`}
+            >
+              {cat === "CASH_EXPENSE" ? "Shop Expense" : "Owner Draw"}
+            </button>
+          ))}
+          {(["CASH", "UPI"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setPaymentMode(mode)}
+              className={`min-h-[48px] rounded-xl border px-3.5 text-sm font-semibold ${
+                paymentMode === mode
+                  ? "border-emerald-700 bg-emerald-700 text-white"
+                  : "border-slate-300 bg-white text-slate-800"
+              }`}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="block space-y-1">
+            <span className="text-sm font-medium text-slate-700">Amount (₹)</span>
+            <input
+              type="number"
+              min={0.01}
+              step="0.01"
+              value={amountRupees}
+              onChange={(e) => setAmountRupees(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
+            />
+          </label>
+          <label className="block space-y-1 sm:col-span-2">
+            <span className="text-sm font-medium text-slate-700">Description</span>
+            <input
+              type="text"
+              maxLength={240}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+            />
+          </label>
+        </div>
+
+        {errorMsg ? (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
+            {errorMsg}
+          </p>
+        ) : null}
+
+        <Button
+          type="button"
+          disabled={isSaving}
+          onClick={() => void handleConfirmExpense()}
+          className="min-h-[48px] px-5 text-base"
+        >
+          <Receipt className="h-5 w-5" aria-hidden="true" />
+          {isSaving ? "Saving..." : labels.counter.confirmExpenseBtn}
+        </Button>
+      </div>
+    );
+  }
+
+  // PURCHASE Restock Card
+  const handleConfirmPurchase = async () => {
+    setErrorMsg(null);
+    const idempotencyKey = getStableKey();
+    const draftWithSupplier = supplierName.trim()
+      ? { ...draft, customerName: supplierName.trim() }
+      : draft;
+
+    const val = Number(amountRupees);
+    const overrideSubtotal = Number.isFinite(val) && val > 0 ? rupeesToPaise(val) : parsed.subtotalPaise;
+    const cachedProducts = shopId ? await loadCachedProducts(shopId) : [];
+
+    const purchaseReq: CreatePurchaseRequest | null = buildPurchaseRequestFromDraft({
+      idempotencyKey,
+      draft: draftWithSupplier,
+      subtotalPaise: overrideSubtotal,
+      cachedProducts,
+      source: "VOICE"
+    });
+
+    if (!purchaseReq) {
+      setErrorMsg("Enter a valid purchase cost or add items before logging restock.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      if (isAuthenticated && shopId && isOnline) {
+        try {
+          await createPurchase(purchaseReq);
+          keyRef.current = null;
+          await onSaved?.();
+          bridge.markCommittedAndReset("Purchase restock saved to Inventory & Ledger.");
+          return;
+        } catch (err) {
+          if (
+            err instanceof ApiError &&
+            (err.status === 400 || err.status === 401 || err.status === 409 || err.status === 422)
+          ) {
+            setErrorMsg(err.message);
+            return;
+          }
+        }
+      }
+
+      if (isAuthenticated && shopId) {
+        await enqueueNonSaleMutation({
+          shopId,
+          idempotencyKey,
+          kind: "CREATE_PURCHASE",
+          endpoint: "/api/v1/inventory/purchase",
+          method: "POST",
+          label: `Purchase Restock (${purchaseReq.items.length} item${purchaseReq.items.length === 1 ? "" : "s"})`,
+          payload: { ...purchaseReq, source: "OFFLINE_SYNC" } as unknown as Record<string, unknown>
+        });
+      } else {
+        await offlineCounterDb.pendingDrafts.add({
+          idempotencyKey,
+          rawTranscript: draft.rawTranscript || "Purchase Restock",
+          createdAt: new Date().toISOString(),
+          synced: 0,
+          syncStatus: "pending",
+          attemptCount: 0,
+          subtotalPaise: overrideSubtotal,
+          taxPaise: 0,
+          englishSummary: parsed.englishSummary,
+          draft: draftWithSupplier
+        });
+      }
+
+      keyRef.current = null;
+      await onOfflineQueued?.();
+      bridge.markCommittedAndReset("Purchase restock queued offline.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="w-full rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <PackagePlus className="h-5 w-5 text-emerald-800" aria-hidden="true" />
+          <h3 className="text-base font-bold text-slate-900">
+            {labels.counter.purchaseCardTitle}
+          </h3>
+        </div>
+        <span className="rounded-full bg-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-900">
+          RESTOCK
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="block space-y-1">
+          <span className="text-sm font-medium text-slate-700">Supplier Name (Optional)</span>
+          <input
+            type="text"
+            maxLength={120}
+            value={supplierName}
+            onChange={(e) => setSupplierName(e.target.value)}
+            placeholder="e.g. Patel Wholesale"
+            className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+          />
+        </label>
+        {draft.items.length === 0 ? (
+          <label className="block space-y-1">
+            <span className="text-sm font-medium text-slate-700">Purchase Cost (₹)</span>
+            <input
+              type="number"
+              min={0.01}
+              step="0.01"
+              value={amountRupees}
+              onChange={(e) => setAmountRupees(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
+            />
+          </label>
+        ) : (
+          <div className="flex flex-col justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 tabular-nums">
+            <span className="font-semibold text-slate-900">
+              {draft.items.length} SKU(s) matched
+            </span>
+            <span>Total Cost: ₹{formatPaiseAsRupees(parsed.subtotalPaise)}</span>
+          </div>
+        )}
+      </div>
+
+      {errorMsg ? (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
+          {errorMsg}
+        </p>
+      ) : null}
+
+      <Button
+        type="button"
+        disabled={isSaving}
+        onClick={() => void handleConfirmPurchase()}
+        className="min-h-[48px] px-5 text-base"
+      >
+        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+        {isSaving ? "Saving..." : labels.counter.confirmPurchaseBtn}
+      </Button>
+    </div>
+  );
+}

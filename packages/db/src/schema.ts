@@ -70,7 +70,7 @@ export const shops = pgTable(
     ),
     check(
       "chk_shops_upi_vpa_format",
-      sql`upi_vpa IS NULL OR upi_vpa ~ '^[^@[[:space:]]]+@[^@[[:space:]]]+$'`
+      sql`upi_vpa IS NULL OR upi_vpa ~ '^[^@[:space:]]+@[^@[:space:]]+$'`
     ),
     pgPolicy("shops_select_tenant_or_system", {
       for: "select",

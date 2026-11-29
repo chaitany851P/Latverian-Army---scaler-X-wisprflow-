@@ -1,5 +1,5 @@
-import { CounterBench } from "../features/playground/counter-bench";
+import { ShopWorkspace } from "../features/shell/shop-workspace";
 
 export default function HomePage() {
-  return <CounterBench />;
+  return <ShopWorkspace />;
 }

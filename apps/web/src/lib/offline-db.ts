@@ -3,10 +3,17 @@ import Dexie, { type Table } from "dexie";
 
 export interface OfflinePendingDraft {
   id?: number;
+  shopId?: string;
   idempotencyKey: string;
   rawTranscript: string;
   createdAt: string;
   synced: number;
+  syncStatus?: "pending" | "syncing" | "synced" | "needs_attention";
+  attemptCount?: number;
+  lastError?: string;
+  serverInvoiceId?: string;
+  syncedAt?: string;
+  resolvedCustomerId?: string;
   preset?: StorePreset;
   customerName?: string;
   previousBalancePaise?: number;
@@ -50,6 +57,10 @@ export class OfflineCounterDb extends Dexie {
     });
     this.version(3).stores({
       pendingDrafts: "++id, idempotencyKey, synced, createdAt, billNumber",
+      holdCarts: "id, updatedAt"
+    });
+    this.version(4).stores({
+      pendingDrafts: "++id, shopId, idempotencyKey, synced, syncStatus, createdAt, billNumber",
       holdCarts: "id, updatedAt"
     });
   }
