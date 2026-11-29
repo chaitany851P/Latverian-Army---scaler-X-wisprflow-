@@ -2,21 +2,183 @@
   {
     "id": "hinglish-split-udhaar",
     "transcript": "Ramesh ko 2 kilo chawal, 1 litre doodh, 100 rupaye jama, baaki mahine ke end mein",
+    "preset": "kirana",
     "expectedIntent": "SALE",
     "expectedItemsCount": 2,
+    "expectedSubtotalPaise": 23400,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "hindi-devanagari-khata",
+    "transcript": "रमेश भाई के खाते में 2 किलो खान 20 रुपए किलो",
+    "preset": "kirana",
+    "expectedIntent": "SALE",
+    "expectedItemsCount": 1,
+    "expectedSubtotalPaise": 4000,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "gujarati-chana-dal",
+    "transcript": "રમેશભાઈ ના ખાતામાં બે કિલો ચણા દાળ",
+    "preset": "kirana",
+    "expectedIntent": "SALE",
+    "expectedItemsCount": 1,
+    "expectedSubtotalPaise": 19200,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "punjabi-rice",
+    "transcript": "ਰਮੇਸ਼ 2 ਕਿਲੋ ਚਾਵਲ",
+    "preset": "kirana",
+    "expectedIntent": "SALE",
+    "expectedItemsCount": 1,
+    "expectedSubtotalPaise": 18000,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "tamil-rice",
+    "transcript": "ரமேஷ் 2 கிலோ அரிசி",
+    "preset": "kirana",
+    "expectedIntent": "SALE",
+    "expectedItemsCount": 1,
+    "expectedSubtotalPaise": 18000,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "telugu-rice",
+    "transcript": "రమేష్ 2 కిలో బియ్యం",
+    "preset": "kirana",
+    "expectedIntent": "SALE",
+    "expectedItemsCount": 1,
+    "expectedSubtotalPaise": 18000,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "malayalam-rice",
+    "transcript": "രമേശ് 2 കിലോ അരി",
+    "preset": "kirana",
+    "expectedIntent": "SALE",
+    "expectedItemsCount": 1,
+    "expectedSubtotalPaise": 18000,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "bengali-rice",
+    "transcript": "রমেশ 2 কেজি চাল",
+    "preset": "kirana",
+    "expectedIntent": "SALE",
+    "expectedItemsCount": 1,
+    "expectedSubtotalPaise": 18000,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "kannada-rice",
+    "transcript": "ರಮೇಶ್ 2 ಕೆಜಿ ಅಕ್ಕಿ",
+    "preset": "kirana",
+    "expectedIntent": "SALE",
+    "expectedItemsCount": 1,
+    "expectedSubtotalPaise": 18000,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "gram-unit-no-ram-false-positive",
+    "transcript": "500 gram chawal",
+    "preset": "kirana",
+    "expectedIntent": "SALE",
+    "expectedItemsCount": 1,
+    "expectedSubtotalPaise": 4500,
+    "expectedQuantityBase": 500,
+    "expectedCustomerCount": 0,
     "expectedNeedsConfirmation": true
   },
   {
     "id": "galla-petty-cash",
     "transcript": "200 rupaye chai aur transport kharcha",
+    "preset": "kirana",
     "expectedIntent": "EXPENSE",
+    "expectedExpenseCategory": "CASH_EXPENSE",
     "expectedItemsCount": 0,
+    "expectedSubtotalPaise": 20000,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "galla-owner-draw",
+    "transcript": "Ghar ke liye 500 rupaye nikala",
+    "preset": "kirana",
+    "expectedIntent": "EXPENSE",
+    "expectedExpenseCategory": "OWNER_DRAW",
+    "expectedItemsCount": 0,
+    "expectedSubtotalPaise": 50000,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "purchase-bori-restock",
+    "transcript": "2 bori chawal aaya",
+    "preset": "kirana",
+    "expectedIntent": "PURCHASE",
+    "expectedItemsCount": 1,
+    "expectedQuantityBase": 100000,
     "expectedNeedsConfirmation": true
   },
   {
     "id": "mid-flow-correction",
     "transcript": "Nahi 2 nahi 1 kilo karo aur last item hatao",
+    "preset": "kirana",
     "expectedIntent": "CORRECTION",
+    "expectedItemsCount": 0,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "gujarati-udhaar-settlement",
+    "transcript": "રમેશ ના 200 જમા",
+    "preset": "kirana",
+    "expectedIntent": "PAYMENT",
+    "expectedItemsCount": 0,
+    "expectedSubtotalPaise": 20000,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "query-eod-cash",
+    "transcript": "Aaj galla mein kitna cash hona chahiye?",
+    "preset": "kirana",
+    "expectedIntent": "QUERY",
+    "expectedQueryId": "EOD_CASH_SUMMARY",
+    "expectedItemsCount": 0,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "query-customer-balance",
+    "transcript": "Ramesh ka kitna baaki hai?",
+    "preset": "kirana",
+    "expectedIntent": "QUERY",
+    "expectedQueryId": "CUSTOMER_BALANCE",
+    "expectedItemsCount": 0,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "query-expiry-at-risk",
+    "transcript": "Kaunsa maal expire hone wala hai?",
+    "preset": "kirana",
+    "expectedIntent": "QUERY",
+    "expectedQueryId": "EXPIRY_AT_RISK",
+    "expectedItemsCount": 0,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "query-dead-stock",
+    "transcript": "Kaunsa saaman nahi bik raha?",
+    "preset": "kirana",
+    "expectedIntent": "QUERY",
+    "expectedQueryId": "DEAD_STOCK_CAPITAL",
+    "expectedItemsCount": 0,
+    "expectedNeedsConfirmation": true
+  },
+  {
+    "id": "query-cost-margin",
+    "transcript": "Chawal kitne ka padta hai?",
+    "preset": "kirana",
+    "expectedIntent": "QUERY",
+    "expectedQueryId": "COST_MARGIN_WHISPER",
     "expectedItemsCount": 0,
     "expectedNeedsConfirmation": true
   }

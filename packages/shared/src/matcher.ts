@@ -6,7 +6,7 @@ import {
   type SeedCustomer,
   type SeedSku
 } from "./catalog-seed.js";
-import type { StorePreset, TransactionDraft } from "./contracts.js";
+import type { StorePreset, TransactionDraft, VoiceQuerySpec } from "./contracts.js";
 import { transliterateIndicToLatin } from "./indic.js";
 import { formatPaiseAsRupees, rupeesToPaise, splitMrpInclusiveTax } from "./money.js";
 
@@ -96,7 +96,7 @@ const NUMBER_WORDS: Record<string, number> = {
 };
 
 const UNIT_PATTERN =
-  "(?:kg|keji|kilo|g|gram|graam|l|litre|liter|litar|pack|packet|paiket|pcs|piece|nag)";
+  "(?:kg|keji|kilo|g|gram|graam|l|litre|liter|litar|pack|packet|paiket|pcs|piece|nag|bori|peti|carton)";
 const CURRENCY_PATTERN =
   "(?:rupaye|rupae|rupay|rupai|rupe|rupee|rupees|rupaya|rupiya|rupaiya|rupayalu|rupayi|rubay|roobai|roopa|rupa|taka|rs)";
 
@@ -111,6 +111,11 @@ export interface SandboxParseResult {
   warnings: string[];
 }
 
+export interface VoiceParseContext {
+  catalog?: SeedSku[];
+  customers?: SeedCustomer[];
+}
+
 function normalizeMultilingualNumbers(input: string): string {
   const latinized = transliterateIndicToLatin(input);
   return latinized
@@ -119,8 +124,44 @@ function normalizeMultilingualNumbers(input: string): string {
     .join(" ");
 }
 
-export function fuzzyMatchSkus(query: string, preset?: StorePreset, limit = 5): SeedSku[] {
-  const catalog = preset ? getCatalogForPreset(preset) : STARTER_CATALOG;
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function resolveCatalog(preset: StorePreset, context?: VoiceParseContext): SeedSku[] {
+  return context?.catalog && context.catalog.length > 0
+    ? context.catalog
+    : getCatalogForPreset(preset);
+}
+
+function resolveCustomers(context?: VoiceParseContext): SeedCustomer[] {
+  return context?.customers && context.customers.length > 0
+    ? context.customers
+    : STARTER_CUSTOMERS;
+}
+
+function matchCustomersWithBoundaries(normalized: string, customers: SeedCustomer[]): SeedCustomer[] {
+  const matches: SeedCustomer[] = [];
+  for (const cust of customers) {
+    const terms = [...cust.aliases, cust.displayName.toLowerCase()]
+      .map((a) => transliterateIndicToLatin(a))
+      .filter(Boolean);
+    if (
+      terms.some((alias) => new RegExp(`\\b${escapeRegExp(alias)}\\b`, "i").test(normalized))
+    ) {
+      matches.push(cust);
+    }
+  }
+  return Array.from(new Map(matches.map((c) => [c.customerId, c])).values());
+}
+
+export function fuzzyMatchSkus(
+  query: string,
+  preset?: StorePreset,
+  limit = 5,
+  customCatalog?: SeedSku[]
+): SeedSku[] {
+  const catalog = customCatalog ?? (preset ? getCatalogForPreset(preset) : STARTER_CATALOG);
   const normalizedQuery = transliterateIndicToLatin(query);
   if (!normalizedQuery) {
     return [];
@@ -146,8 +187,13 @@ export function fuzzyMatchSkus(query: string, preset?: StorePreset, limit = 5): 
   return fuse.search(normalizedQuery, { limit }).map((r) => r.item);
 }
 
-export function fuzzyMatchCustomers(query: string, limit = 5): SeedCustomer[] {
-  const fuse = new Fuse(STARTER_CUSTOMERS, {
+export function fuzzyMatchCustomers(
+  query: string,
+  limit = 5,
+  customCustomers?: SeedCustomer[]
+): SeedCustomer[] {
+  const pool = customCustomers ?? STARTER_CUSTOMERS;
+  const fuse = new Fuse(pool, {
     keys: ["displayName", "aliases"],
     threshold: 0.42,
     includeScore: true
@@ -155,11 +201,102 @@ export function fuzzyMatchCustomers(query: string, limit = 5): SeedCustomer[] {
   return fuse.search(transliterateIndicToLatin(query), { limit }).map((r) => r.item);
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function detectVoiceQuery(
+  rawTrimmed: string,
+  normalized: string,
+  catalog: SeedSku[],
+  customers: SeedCustomer[]
+): {
+  querySpec: VoiceQuerySpec;
+  matchedCustomers: SeedCustomer[];
+  matchedSkus: SeedSku[];
+  summary: string;
+} | null {
+  const isQuestionLike =
+    rawTrimmed.endsWith("?") ||
+    /\b(kitna|kitne|kahan|kaun|kaunsa|kaunsi|kaunse|ketlu|ketla|kiti|evvalavu|entha|ethra|koto|yeshtu|batao|bataye|dikhao|pooch|summary|status|expiry|expire|margin|profit|padta|dead\s*stock|ruka\s+hua)\b/i.test(
+      normalized
+    );
+  if (!isQuestionLike) {
+    return null;
+  }
+
+  // 1. Cost / margin whisper query (suppressTts: true downstream)
+  if (/\b(padta|kharid\s+rate|cost\s+price|margin|profit|munafa|nuksan)\b/i.test(normalized)) {
+    const cleanedWords = normalized
+      .replace(/\b(kitne|kitna|ka|ki|ke|padta|hai|margin|profit|cost|price|kharid|rate|batao)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const skuMatches = cleanedWords ? fuzzyMatchSkus(cleanedWords, undefined, 2, catalog) : [];
+    const targetSku = skuMatches[0];
+    return {
+      querySpec: {
+        queryId: "COST_MARGIN_WHISPER",
+        ...(targetSku ? { productId: targetSku.skuId, productQuery: targetSku.canonicalName } : {})
+      },
+      matchedCustomers: [],
+      matchedSkus: skuMatches,
+      summary: targetSku
+        ? `Voice Query (Silent Visual): Cost & Margin for ${targetSku.canonicalName}`
+        : "Voice Query (Silent Visual): Product Cost & Margin"
+    };
+  }
+
+  // 2. Expiry & stale loose bin check
+  if (/\b(expire|expiry|kharab|purana|stale|bin)\b/i.test(normalized)) {
+    return {
+      querySpec: { queryId: "EXPIRY_AT_RISK" },
+      matchedCustomers: [],
+      matchedSkus: [],
+      summary: "Voice Query: Near-Expiry Batches & Stale Loose Bins"
+    };
+  }
+
+  // 3. Dead-stock locked capital check
+  if (/\b(phansa|dead\s*stock|nahi\s+bik\w*|bika\s+nahi|ruka\s+hua|locked)\b/i.test(normalized)) {
+    return {
+      querySpec: { queryId: "DEAD_STOCK_CAPITAL" },
+      matchedCustomers: [],
+      matchedSkus: [],
+      summary: "Voice Query (Silent Visual): Dead-Stock Capital Summary"
+    };
+  }
+
+  // 4. EOD drawer cash summary
+  if (/\b(galla|drawer|aaj\s+(?:ka\s+)?cash|kitna\s+cash|cash\s+hona|aaj\s+ki\s+bikri|eod)\b/i.test(normalized)) {
+    return {
+      querySpec: { queryId: "EOD_CASH_SUMMARY" },
+      matchedCustomers: [],
+      matchedSkus: [],
+      summary: "Voice Query (Silent Visual): Expected Cash in Galla & EOD Tally"
+    };
+  }
+
+  // 5. Customer udhaar balance query
+  if (/\b(baaki|baki|udhaar|udhar|lena\s+hai|khata\w*|khate\w*|hisab|balance)\b/i.test(normalized)) {
+    const matchedCustomers = matchCustomersWithBoundaries(normalized, customers);
+    const single = matchedCustomers.length === 1 ? matchedCustomers[0] : undefined;
+    return {
+      querySpec: {
+        queryId: "CUSTOMER_BALANCE",
+        ...(single ? { customerId: single.customerId, customerQuery: single.displayName } : {})
+      },
+      matchedCustomers,
+      matchedSkus: [],
+      summary: single
+        ? `Voice Query: Udhaar Balance for ${single.displayName}`
+        : "Voice Query: Customer Udhaar Balance"
+    };
+  }
+
+  return null;
 }
 
-function findItemAliasInNormalizedText(normalized: string, items: TransactionDraft["items"], catalog: SeedSku[]): number {
+function findItemAliasInNormalizedText(
+  normalized: string,
+  items: TransactionDraft["items"],
+  catalog: SeedSku[]
+): number {
   const candidates = items
     .map((item, idx) => {
       const sku =
@@ -185,14 +322,15 @@ function applyCorrectionToActiveResult(
   rawTranscript: string,
   normalized: string,
   preset: StorePreset,
-  activeResult: SandboxParseResult
+  activeResult: SandboxParseResult,
+  catalog: SeedSku[]
 ): SandboxParseResult {
-  const catalog = getCatalogForPreset(preset);
   const nextItems = activeResult.draft.items.map((item) => ({ ...item }));
 
   if (nextItems.length === 0) {
     const emptyCorrectionDraft: TransactionDraft = {
       intent: "CORRECTION",
+      underlyingIntent: activeResult.draft.underlyingIntent ?? "SALE",
       rawTranscript,
       ...(activeResult.draft.customerId ? { customerId: activeResult.draft.customerId } : {}),
       ...(activeResult.draft.customerName ? { customerName: activeResult.draft.customerName } : {}),
@@ -235,7 +373,8 @@ function applyCorrectionToActiveResult(
     const spokenQty = nums[nums.length - 1] ?? 1;
     const targetSku =
       catalog.find((s) => s.skuId === targetItem.skuId) ??
-      STARTER_CATALOG.find((s) => s.skuId === targetItem.skuId);
+      STARTER_CATALOG.find((s) => s.skuId === targetItem.skuId) ??
+      getCatalogForPreset(preset).find((s) => s.skuId === targetItem.skuId);
     const isGramsOnly =
       /\b(g|gram|graam)\b/i.test(normalized) && !/\b(kg|kilo|keji)\b/i.test(normalized);
 
@@ -269,7 +408,8 @@ function applyCorrectionToActiveResult(
     const sku =
       catalog.find((s) => s.skuId === item.skuId) ??
       STARTER_CATALOG.find((s) => s.skuId === item.skuId);
-    return sum + splitMrpInclusiveTax(item.lineTotalPaise, sku?.gstPercent ?? 0).taxPaise;
+    const gst = item.gstPercent ?? sku?.gstPercent ?? 0;
+    return sum + splitMrpInclusiveTax(item.lineTotalPaise, gst).taxPaise;
   }, 0);
 
   const origCash = activeResult.draft.paymentSplit.cashPaise;
@@ -322,8 +462,17 @@ function applyCorrectionToActiveResult(
     warnings.push(`Credit warning: ${resolvedCustomer.displayName} is RED tier (overdue balance).`);
   }
 
+  const preservedUnderlying: "SALE" | "PAYMENT" | "PURCHASE" =
+    activeResult.draft.underlyingIntent ??
+    (activeResult.draft.intent === "PAYMENT"
+      ? "PAYMENT"
+      : activeResult.draft.intent === "PURCHASE"
+        ? "PURCHASE"
+        : "SALE");
+
   const patchedDraft: TransactionDraft = {
     intent: "CORRECTION",
+    underlyingIntent: preservedUnderlying,
     rawTranscript,
     ...(activeResult.draft.customerId ? { customerId: activeResult.draft.customerId } : {}),
     ...(activeResult.draft.customerName ? { customerName: activeResult.draft.customerName } : {}),
@@ -345,8 +494,12 @@ function applyCorrectionToActiveResult(
 }
 
 export function buildEnglishSummary(draft: TransactionDraft, subtotalPaise: number): string {
+  if (draft.intent === "QUERY" && draft.querySpec) {
+    return `Voice Query: ${draft.querySpec.queryId}`;
+  }
   if (draft.intent === "EXPENSE") {
-    return `Drawer Cash Expense: ₹${formatPaiseAsRupees(draft.paymentSplit.cashPaise)}`;
+    const label = draft.expenseCategory === "OWNER_DRAW" ? "Owner Drawer Withdrawal" : "Drawer Cash Expense";
+    return `${label}: ₹${formatPaiseAsRupees(draft.paymentSplit.cashPaise)}`;
   }
   if (draft.intent === "PAYMENT") {
     const paid = draft.paymentSplit.cashPaise + draft.paymentSplit.upiPaise;
@@ -363,7 +516,12 @@ export function buildEnglishSummary(draft: TransactionDraft, subtotalPaise: numb
     .map((i) => `${i.canonicalName} (${i.quantityBase} ${i.unitLabel === "kg" ? "g" : i.unitLabel})`)
     .join(", ");
   const party = draft.customerName ? ` for ${draft.customerName}` : "";
-  const prefix = draft.intent === "CORRECTION" ? "Corrected Bill" : "Bill";
+  const prefix =
+    draft.intent === "CORRECTION"
+      ? "Corrected Bill"
+      : draft.intent === "PURCHASE"
+        ? "Purchase Restock"
+        : "Bill";
   return `${prefix}${party}: ${itemsStr} | Total ₹${formatPaiseAsRupees(subtotalPaise)} (Paid ₹${formatPaiseAsRupees(draft.paymentSplit.cashPaise + draft.paymentSplit.upiPaise)}, Udhaar ₹${formatPaiseAsRupees(draft.paymentSplit.udhaarPaise)})`;
 }
 
@@ -374,11 +532,14 @@ export function buildEnglishSummary(draft: TransactionDraft, subtotalPaise: numb
 export function parseSandboxUtterance(
   rawTranscript: string,
   preset: StorePreset = "kirana",
-  activeResult?: SandboxParseResult
+  activeResult?: SandboxParseResult,
+  context?: VoiceParseContext
 ): SandboxParseResult {
   const trimmed = rawTranscript.trim();
   const normalized = normalizeMultilingualNumbers(trimmed);
   const warnings: string[] = [];
+  const catalog = resolveCatalog(preset, context);
+  const customers = resolveCustomers(context);
 
   if (!trimmed) {
     const emptyDraft: TransactionDraft = {
@@ -401,10 +562,75 @@ export function parseSandboxUtterance(
     };
   }
 
-  // 1. Detect correction intent
+  // 0. Hands-free voice actions ("Haan confirm", "Iska hold karo, naya bill")
+  if (
+    activeResult &&
+    /\b(hold\s+karo|isko\s+hold|iska\s+hold|naya\s+bill|new\s+cart|hold\s+cart)\b/i.test(normalized)
+  ) {
+    return {
+      ...activeResult,
+      draft: {
+        ...activeResult.draft,
+        rawTranscript: trimmed,
+        voiceAction: "HOLD_NEW_CART"
+      },
+      normalizedTranscript: normalized,
+      warnings: [...activeResult.warnings, "Voice command: Parking cart and opening a new tab."]
+    };
+  }
+  if (
+    activeResult &&
+    (activeResult.draft.items.length > 0 || activeResult.subtotalPaise > 0) &&
+    /\b(haan\s+confirm|confirm\s+karo|bill\s+pakka|pakka\s+karo|confirm\s+bill)\b/i.test(normalized)
+  ) {
+    return {
+      ...activeResult,
+      draft: {
+        ...activeResult.draft,
+        rawTranscript: trimmed,
+        voiceAction: "CONFIRM_DRAFT"
+      },
+      normalizedTranscript: normalized,
+      warnings: [...activeResult.warnings, "Voice confirmation received: opening bill / commit action."]
+    };
+  }
+
+  // 1. Parameterized Voice Q&A ("Bol ke Poocho") — checked before CORRECTION so "nahi bik raha?" isn't misread as cart delete
+  const detectedQuery = detectVoiceQuery(trimmed, normalized, catalog, customers);
+  if (detectedQuery) {
+    const singleCust =
+      detectedQuery.matchedCustomers.length === 1 ? detectedQuery.matchedCustomers[0] : undefined;
+    const queryDraft: TransactionDraft = {
+      intent: "QUERY",
+      querySpec: detectedQuery.querySpec,
+      rawTranscript: trimmed,
+      ...(singleCust ? { customerId: singleCust.customerId, customerName: singleCust.displayName } : {}),
+      items: [],
+      paymentSplit: { cashPaise: 0, upiPaise: 0, udhaarPaise: 0 },
+      needsConfirmation: true,
+      ambiguousFields: detectedQuery.matchedCustomers.length > 1 ? ["customerId"] : []
+    };
+    return {
+      draft: queryDraft,
+      normalizedTranscript: normalized,
+      englishSummary: detectedQuery.summary,
+      subtotalPaise: 0,
+      taxPaise: 0,
+      candidateCustomers: detectedQuery.matchedCustomers,
+      candidateSkus: detectedQuery.matchedSkus,
+      warnings:
+        detectedQuery.matchedCustomers.length > 1
+          ? [
+              `Multiple customers matched (${detectedQuery.matchedCustomers.map((c) => c.displayName).join(" vs ")})`
+            ]
+          : []
+    };
+  }
+
+  // 2. Detect correction intent
   if (/\b(nahi|nahin|nako|hatao|hatado|cancel|galat|mat|remove|delete|nikal|nikalo)\b/i.test(normalized)) {
     if (activeResult && activeResult.draft.items.length > 0) {
-      return applyCorrectionToActiveResult(trimmed, normalized, preset, activeResult);
+      return applyCorrectionToActiveResult(trimmed, normalized, preset, activeResult, catalog);
     }
     const draft: TransactionDraft = {
       intent: "CORRECTION",
@@ -426,15 +652,19 @@ export function parseSandboxUtterance(
     };
   }
 
-  // 2. Detect petty-cash expense ("chhota kharcha") — avoid capturing "chai patti" grocery sales
-  const hasExplicitExpenseWord = /\b(kharcha|kharch|bhada|transport|bijli)\b/i.test(normalized);
+  // 3. Detect petty-cash expense / owner draw ("chhota kharcha" / "ghar ke liye nikala")
+  const isOwnerDraw = /\b(ghar\s+ke\s+liye|personal|nikala|nikale|owner\s+draw)\b/i.test(normalized);
+  const hasExplicitExpenseWord =
+    isOwnerDraw || /\b(kharcha|kharch|bhada|transport|bijli|kiraya|mazdoori)\b/i.test(normalized);
   const hasChaiOrAutoExpense =
-    /\b(chai|auto)\b/i.test(normalized) && !/\b(patti|pack|packet|kg|kilo|gram)\b/i.test(normalized);
+    /\b(chai|auto)\b/i.test(normalized) && !/\b(patti|pack|packet|kg|kilo|gram|litre|liter)\b/i.test(normalized);
   if (hasExplicitExpenseWord || hasChaiOrAutoExpense) {
     const amtMatch = normalized.match(/\b(\d+(?:\.\d+)?)\b/);
     const cashPaise = amtMatch ? rupeesToPaise(Number(amtMatch[1])) : 0;
+    const expenseCategory = isOwnerDraw ? "OWNER_DRAW" : "CASH_EXPENSE";
     const draft: TransactionDraft = {
       intent: "EXPENSE",
+      expenseCategory,
       rawTranscript: trimmed,
       items: [],
       paymentSplit: { cashPaise, upiPaise: 0, udhaarPaise: 0 },
@@ -453,17 +683,15 @@ export function parseSandboxUtterance(
     };
   }
 
-  // 3. Detect customer matches (checks phonetic aliases + fuzzy fallback)
-  const candidateCustomers: SeedCustomer[] = [];
-  for (const cust of STARTER_CUSTOMERS) {
-    if (cust.aliases.some((alias) => normalized.includes(alias))) {
-      candidateCustomers.push(cust);
-    }
-  }
-  const uniqueCustomers = Array.from(new Map(candidateCustomers.map((c) => [c.customerId, c])).values());
+  // 4. Detect PURCHASE (bulk restock) vs customer SALE
+  const isPurchaseIntent = /\b(bori|peti|carton|kharida|kharid|restock|mal\s+aaya|maal\s+aaya|stock\s+aaya)\b/i.test(
+    normalized
+  );
 
-  // 4. Parse item clauses + optional inline spoken unit price (e.g. "2 kilo khan 20 rupaye kilo")
-  const catalog = getCatalogForPreset(preset);
+  // Word-boundary customer matching prevents "500 gram" matching alias "ram"
+  const uniqueCustomers = isPurchaseIntent ? [] : matchCustomersWithBoundaries(normalized, customers);
+
+  // 5. Parse item clauses + optional unit & inline spoken unit price
   const items: TransactionDraft["items"] = [];
   const candidateSkus: SeedSku[] = [];
 
@@ -476,7 +704,7 @@ export function parseSandboxUtterance(
   const paidOrUpiLookahead =
     "(?:cash|jama|diya|diye|de\\s+diya|mila|mile|nakad|nagaad|rokda|rokada|apya|aapya|didha|aavya|dile|dila|ditta|ditte|kuduthen|kodutha|icharu|koduthu|paid|upi|gpay|phonepe|paytm|online)";
   const itemWithOptionalPriceRegex = new RegExp(
-    `(\\d+(?:\\.\\d+)?)\\s*${UNIT_PATTERN}?\\s+([a-z]+(?:\\s+[a-z]+)?)(?:\\s+(\\d+(?:\\.\\d+)?)\\s*${CURRENCY_PATTERN}(?!\\s+${paidOrUpiLookahead}\\b)(?:\\s+${UNIT_PATTERN})?)?`,
+    `(\\d+(?:\\.\\d+)?)\\s*(${UNIT_PATTERN})?\\s+([a-z]+(?:\\s+[a-z]+)?)(?:\\s+(\\d+(?:\\.\\d+)?)\\s*${CURRENCY_PATTERN}(?!\\s+${paidOrUpiLookahead}\\b)(?:\\s+(${UNIT_PATTERN}))?)?`,
     "gi"
   );
 
@@ -487,8 +715,9 @@ export function parseSandboxUtterance(
       const matchIndex = match.index ?? 0;
       const hasUnaryMinus = matchIndex > 0 && clause[matchIndex - 1] === "-";
       const rawQty = hasUnaryMinus ? -Number(match[1]) : Number(match[1]);
-      const rawPhrase = (match[2] ?? "").trim();
-      const spokenPriceRupees = match[3] ? Number(match[3]) : null;
+      const rawItemUnit = (match[2] ?? "").trim().toLowerCase();
+      const rawPhrase = (match[3] ?? "").trim();
+      const spokenPriceRupees = match[4] ? Number(match[4]) : null;
 
       if (!Number.isFinite(rawQty) || rawQty <= 0) {
         hasNonPositiveExplicitQty = true;
@@ -496,23 +725,22 @@ export function parseSandboxUtterance(
       }
 
       if (
-        /^(rupaye|rupay|rupai|rupe|rs|jama|cash|upi|baaki|baki|mahine|khate|khata|udhar|udhaar)/i.test(
+        /^(rupaye|rupay|rupai|rupe|rs|jama|cash|upi|baaki|baki|mahine|khate|khata|udhar|udhaar|aaya|kharida)/i.test(
           rawPhrase
         )
       ) {
         continue;
       }
 
-      // Clean trailing stop-words from item phrase
       const cleanPhrase = rawPhrase
-        .replace(/\b(bhai|ji|na|ke|ka|ki|ko|no|ni|nu|la|k|mein|me|ma|madhye|nu|ta)\b/gi, " ")
+        .replace(/\b(bhai|ji|na|ke|ka|ki|ko|no|ni|nu|la|k|mein|me|ma|madhye|ta|aaya|kharida)\b/gi, " ")
         .replace(/\s+/g, " ")
         .trim();
       if (!cleanPhrase) {
         continue;
       }
 
-      const matches = fuzzyMatchSkus(cleanPhrase, preset, 2);
+      const matches = fuzzyMatchSkus(cleanPhrase, preset, 2, catalog);
       const best = matches[0];
 
       if (best) {
@@ -525,9 +753,24 @@ export function parseSandboxUtterance(
           spokenPriceRupees !== null && Number.isFinite(spokenPriceRupees) && spokenPriceRupees > 0
             ? rupeesToPaise(spokenPriceRupees)
             : best.sellPricePaise;
-        const multiplier = best.skuType === "loose" ? best.baseMultiplier : 1;
-        const quantityBase = Math.max(1, Math.round(rawQty * multiplier));
-        const lineTotalPaise = Math.round(rawQty * unitPricePaise);
+        const baseMult = best.skuType === "loose" ? best.baseMultiplier : 1;
+        const isGramsUnit = /^(?:g|gram|graam)$/i.test(rawItemUnit);
+        const isBulkBori = isPurchaseIntent && /^(?:bori)$/i.test(rawItemUnit);
+
+        let quantityBase: number;
+        let effectiveBillingUnits: number;
+        if (isGramsUnit && best.skuType === "loose" && best.unitLabel === "kg") {
+          quantityBase = Math.max(1, Math.round(rawQty));
+          effectiveBillingUnits = rawQty / 1000;
+        } else if (isBulkBori && best.skuType === "loose" && best.unitLabel === "kg") {
+          effectiveBillingUnits = rawQty * 50; // Default 50kg standard Indian bori when intake overrides weren't set
+          quantityBase = Math.max(1, Math.round(effectiveBillingUnits * baseMult));
+        } else {
+          effectiveBillingUnits = rawQty;
+          quantityBase = Math.max(1, Math.round(rawQty * baseMult));
+        }
+
+        const lineTotalPaise = Math.max(0, Math.round(effectiveBillingUnits * unitPricePaise));
         items.push({
           skuId: best.skuId,
           canonicalName: best.canonicalName,
@@ -535,11 +778,12 @@ export function parseSandboxUtterance(
           unitLabel: best.unitLabel,
           unitPricePaise,
           lineTotalPaise,
-          confidence: spokenPriceRupees ? 0.92 : 0.88
+          confidence: spokenPriceRupees ? 0.92 : 0.88,
+          baseMultiplier: baseMult,
+          gstPercent: best.gstPercent
         });
         clauseMatched = true;
       } else if (spokenPriceRupees !== null && Number.isFinite(spokenPriceRupees) && spokenPriceRupees > 0) {
-        // Preserve spoken ad-hoc item when user explicitly stated unit price
         const unitPricePaise = rupeesToPaise(spokenPriceRupees);
         const lineTotalPaise = Math.round(rawQty * unitPricePaise);
         items.push({
@@ -549,9 +793,13 @@ export function parseSandboxUtterance(
           unitLabel: "unit",
           unitPricePaise,
           lineTotalPaise,
-          confidence: 0.55
+          confidence: 0.55,
+          baseMultiplier: 1000,
+          gstPercent: 0
         });
-        warnings.push(`Unlisted item "${cleanPhrase}" priced from speech at ₹${formatPaiseAsRupees(unitPricePaise)}.`);
+        warnings.push(
+          `Unlisted item "${cleanPhrase}" priced from speech at ₹${formatPaiseAsRupees(unitPricePaise)}.`
+        );
         clauseMatched = true;
       }
     }
@@ -570,14 +818,17 @@ export function parseSandboxUtterance(
           !items.some((existing) => existing.skuId === sku.skuId) &&
           new RegExp(`\\b${escapeRegExp(alias)}\\b`, "i").test(clause)
         ) {
+          const baseMult = sku.skuType === "loose" ? sku.baseMultiplier : 1;
           items.push({
             skuId: sku.skuId,
             canonicalName: sku.canonicalName,
-            quantityBase: sku.skuType === "loose" ? sku.baseMultiplier : 1,
+            quantityBase: baseMult,
             unitLabel: sku.unitLabel,
             unitPricePaise: sku.sellPricePaise,
             lineTotalPaise: sku.sellPricePaise,
-            confidence: 0.72
+            confidence: 0.72,
+            baseMultiplier: baseMult,
+            gstPercent: sku.gstPercent
           });
           if (!candidateSkus.some((s) => s.skuId === sku.skuId)) {
             candidateSkus.push(sku);
@@ -591,11 +842,11 @@ export function parseSandboxUtterance(
   const subtotalPaise = items.reduce((sum, item) => sum + item.lineTotalPaise, 0);
   const taxPaise = items.reduce((sum, item) => {
     const sku = catalog.find((s) => s.skuId === item.skuId);
-    const gst = sku?.gstPercent ?? 0;
+    const gst = item.gstPercent ?? sku?.gstPercent ?? 0;
     return sum + splitMrpInclusiveTax(item.lineTotalPaise, gst).taxPaise;
   }, 0);
 
-  // 5. Parse payment split (Cash / UPI / Udhaar or Khata) across Hindi, Gujarati, Marathi, Punjabi, South Indian terms
+  // 6. Parse payment split (Cash / UPI / Udhaar or Khata) across regional terms
   const paidVerbs =
     "(?:cash|jama|diya|diye|de\\s+diya|mila|mile|nakad|nagaad|rokda|rokada|apya|aapya|didha|aavya|dile|dila|ditta|ditte|kuduthen|kodutha|icharu|koduthu|paid)";
   const upiVerbs = "(?:upi|gpay|phonepe|paytm|online)";
@@ -611,7 +862,7 @@ export function parseSandboxUtterance(
   const matchedCustomer = uniqueCustomers.length === 1 ? uniqueCustomers[0] : undefined;
 
   // Handle pure udhaar settlement payment (e.g. "Ramesh ne 200 rupaye jama kiye" with 0 items)
-  if (items.length === 0 && paidPaise > 0) {
+  if (!isPurchaseIntent && items.length === 0 && paidPaise > 0) {
     const paymentDraft: TransactionDraft = {
       intent: "PAYMENT",
       rawTranscript: trimmed,
@@ -660,7 +911,7 @@ export function parseSandboxUtterance(
   }
 
   const draft: TransactionDraft = {
-    intent: "SALE",
+    intent: isPurchaseIntent ? "PURCHASE" : "SALE",
     rawTranscript: trimmed,
     ...(matchedCustomer ? { customerId: matchedCustomer.customerId, customerName: matchedCustomer.displayName } : {}),
     items,

@@ -1,7 +1,7 @@
 "use client";
 
 import { formatPaiseAsRupees } from "@voicekhata/shared";
-import { Check, Copy, Database, Printer } from "lucide-react";
+import { Check, CheckCircle2, Copy, Database, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import {
@@ -17,11 +17,22 @@ interface BillPreviewDialogProps {
   bill: GeneratedBill | null;
   onClose: () => void;
   onSaveOffline?: (bill: GeneratedBill) => Promise<void>;
+  onCommitAndSave?: (bill: GeneratedBill) => Promise<void>;
+  upiVpa?: string | null;
+  shopName?: string;
 }
 
-export function BillPreviewDialog({ bill, onClose, onSaveOffline }: BillPreviewDialogProps) {
+export function BillPreviewDialog({
+  bill,
+  onClose,
+  onSaveOffline,
+  onCommitAndSave,
+  upiVpa,
+  shopName
+}: BillPreviewDialogProps) {
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [isCommitting, setIsCommitting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,8 +54,8 @@ export function BillPreviewDialog({ bill, onClose, onSaveOffline }: BillPreviewD
     }
 
     void generateUpiQrDataUrl({
-      vpa: "voicekhata-demo@upi",
-      payeeName: "VoiceKhata Store",
+      vpa: upiVpa ?? "voicekhata-demo@upi",
+      payeeName: shopName ?? "VoiceKhata Store",
       amountRupees: formatPaiseAsRupees(qrAmountPaise),
       note: bill.billNumber
     }).then((url) => {
@@ -56,7 +67,7 @@ export function BillPreviewDialog({ bill, onClose, onSaveOffline }: BillPreviewD
     return () => {
       cancelled = true;
     };
-  }, [bill]);
+  }, [bill, shopName, upiVpa]);
 
   if (!bill) {
     return null;
@@ -173,6 +184,24 @@ export function BillPreviewDialog({ bill, onClose, onSaveOffline }: BillPreviewD
           ) : null}
 
           <div className="flex flex-wrap gap-2">
+            {onCommitAndSave ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={isCommitting}
+                onClick={async () => {
+                  setIsCommitting(true);
+                  try {
+                    await onCommitAndSave(bill);
+                  } finally {
+                    setIsCommitting(false);
+                  }
+                }}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {isCommitting ? "Committing..." : "Confirm & Commit Bill"}
+              </Button>
+            ) : null}
             <Button type="button" variant="outline" size="sm" onClick={() => void handleCopy()}>
               {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
               {copied ? "Copied!" : "Copy Receipt"}

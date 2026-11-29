@@ -157,5 +157,103 @@ describe("Multilingual Hinglish & Indic parser + Fuse.js matcher", () => {
     const base = parseSandboxUtterance("रमेश भाई के खाते में 2 किलो खान 20 रुपए किलो", "kirana");
     const corrected = parseSandboxUtterance("Nahi 2 nahi 1 kilo", "kirana", base);
     expect(corrected.warnings.some((w) => w.startsWith("Multiple customers matched"))).toBe(true);
+    expect(corrected.draft.underlyingIntent).toBe("SALE");
+  });
+
+  it("scales gram-unit loose sales properly and avoids matching 'ram' inside 'gram'", () => {
+    const res = parseSandboxUtterance("500 gram chawal", "kirana");
+    expect(res.draft.intent).toBe("SALE");
+    expect(res.draft.items[0]?.skuId).toBe("SKU_BASMATI_RICE");
+    expect(res.draft.items[0]?.quantityBase).toBe(500);
+    expect(res.draft.items[0]?.lineTotalPaise).toBe(4500);
+    expect(res.subtotalPaise).toBe(4500);
+    expect(res.candidateCustomers.length).toBe(0);
+    expect(res.draft.customerId).toBeUndefined();
+    expect(res.draft.paymentSplit.cashPaise).toBe(4500);
+  });
+
+  it("parses PURCHASE bulk restocks, OWNER_DRAW, and preserves underlyingIntent in CORRECTION", () => {
+    const restock = parseSandboxUtterance("2 bori chawal aaya", "kirana");
+    expect(restock.draft.intent).toBe("PURCHASE");
+    expect(restock.draft.items[0]?.skuId).toBe("SKU_BASMATI_RICE");
+    expect(restock.draft.items[0]?.quantityBase).toBe(100000);
+
+    const patchedRestock = parseSandboxUtterance("Nahi 1 bori chawal", "kirana", restock);
+    expect(patchedRestock.draft.intent).toBe("CORRECTION");
+    expect(patchedRestock.draft.underlyingIntent).toBe("PURCHASE");
+
+    const ownerDraw = parseSandboxUtterance("Ghar ke liye 500 rupaye nikala", "kirana");
+    expect(ownerDraw.draft.intent).toBe("EXPENSE");
+    expect(ownerDraw.draft.expenseCategory).toBe("OWNER_DRAW");
+    expect(ownerDraw.draft.paymentSplit.cashPaise).toBe(50000);
+    expect(ownerDraw.subtotalPaise).toBe(50000);
+  });
+
+  it("detects all five Bol ke Poocho QUERY intents and hands-free voiceAction commands", () => {
+    const eod = parseSandboxUtterance("Aaj galla mein kitna cash hona chahiye?", "kirana");
+    expect(eod.draft.intent).toBe("QUERY");
+    expect(eod.draft.querySpec?.queryId).toBe("EOD_CASH_SUMMARY");
+
+    const custBal = parseSandboxUtterance("Ramesh ka kitna baaki hai?", "kirana");
+    expect(custBal.draft.intent).toBe("QUERY");
+    expect(custBal.draft.querySpec?.queryId).toBe("CUSTOMER_BALANCE");
+
+    const expiry = parseSandboxUtterance("Kaunsa maal expire hone wala hai?", "kirana");
+    expect(expiry.draft.intent).toBe("QUERY");
+    expect(expiry.draft.querySpec?.queryId).toBe("EXPIRY_AT_RISK");
+
+    const deadStock = parseSandboxUtterance("Kaunsa saaman nahi bik raha?", "kirana");
+    expect(deadStock.draft.intent).toBe("QUERY");
+    expect(deadStock.draft.querySpec?.queryId).toBe("DEAD_STOCK_CAPITAL");
+
+    const margin = parseSandboxUtterance("Chawal kitne ka padta hai?", "kirana");
+    expect(margin.draft.intent).toBe("QUERY");
+    expect(margin.draft.querySpec?.queryId).toBe("COST_MARGIN_WHISPER");
+
+    const activeSale = parseSandboxUtterance("2 kilo chawal", "kirana");
+    const holdCmd = parseSandboxUtterance("Iska hold karo naya bill", "kirana", activeSale);
+    expect(holdCmd.draft.voiceAction).toBe("HOLD_NEW_CART");
+
+    const confirmCmd = parseSandboxUtterance("Haan confirm", "kirana", activeSale);
+    expect(confirmCmd.draft.voiceAction).toBe("CONFIRM_DRAFT");
+  });
+
+  it("supports custom shop catalog & customer injection plus Bengali and Kannada scripts", () => {
+    const customRes = parseSandboxUtterance("Anita ko 3 pack masala", "kirana", undefined, {
+      catalog: [
+        {
+          skuId: "SKU_CUSTOM_MASALA",
+          canonicalName: "Special Garam Masala",
+          aliases: ["masala", "garam masala"],
+          presets: ["kirana"],
+          skuType: "packed",
+          unitLabel: "pack",
+          baseMultiplier: 1,
+          sellPricePaise: 5500,
+          gstPercent: 5,
+          isMrpInclusive: true
+        }
+      ],
+      customers: [
+        {
+          customerId: "CUST_ANITA",
+          displayName: "Anita Verma",
+          aliases: ["anita"],
+          previousBalancePaise: 12000,
+          riskTier: "GREEN"
+        }
+      ]
+    });
+    expect(customRes.draft.items[0]?.skuId).toBe("SKU_CUSTOM_MASALA");
+    expect(customRes.subtotalPaise).toBe(16500);
+    expect(customRes.draft.customerId).toBe("CUST_ANITA");
+
+    const bn = parseSandboxUtterance("রমেশ 2 কেজি চাল", "kirana");
+    expect(bn.draft.items[0]?.skuId).toBe("SKU_BASMATI_RICE");
+    expect(bn.subtotalPaise).toBe(18000);
+
+    const kn = parseSandboxUtterance("ರಮೇಶ್ 2 ಕೆಜಿ ಅಕ್ಕಿ", "kirana");
+    expect(kn.draft.items[0]?.skuId).toBe("SKU_BASMATI_RICE");
+    expect(kn.subtotalPaise).toBe(18000);
   });
 });
