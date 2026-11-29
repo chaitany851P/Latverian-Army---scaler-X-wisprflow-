@@ -23,7 +23,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "db:generate": "npm run db:generate --workspace=@voicekhata/db"
+    "db:generate": "npm run db:generate --workspace=@voicekhata/db",
+    "db:migrate": "npm run build --workspace=@voicekhata/db && npm run db:migrate --workspace=@voicekhata/db"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

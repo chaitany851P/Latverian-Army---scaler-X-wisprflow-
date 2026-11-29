@@ -50,6 +50,7 @@ All shared DTOs, enums, and financial helpers live in `packages/shared/src/`:
 cp .env.example .env            # Fill DATABASE_URL, SARVAM_API_KEY, GEMINI_API_KEY
 npm install
 npm run build:libs              # Builds @voicekhata/shared and @voicekhata/db
+npm run db:migrate              # Applies packages/db/drizzle migrations to DATABASE_URL
 npm run dev:api                 # Starts Fastify on http://localhost:4000
 npm run dev:worker              # Starts pg-boss background job worker
 npm run dev:web                 # Starts Next.js PWA on http://localhost:3000

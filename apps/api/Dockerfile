@@ -29,6 +29,7 @@ COPY --from=builder --chown=node:node /app/packages/shared/package.json ./packag
 COPY --from=builder --chown=node:node /app/packages/shared/dist ./packages/shared/dist
 COPY --from=builder --chown=node:node /app/packages/db/package.json ./packages/db/
 COPY --from=builder --chown=node:node /app/packages/db/dist ./packages/db/dist
+COPY --from=builder --chown=node:node /app/packages/db/drizzle ./packages/db/drizzle
 COPY --from=builder --chown=node:node /app/apps/api/package.json ./apps/api/
 COPY --from=builder --chown=node:node /app/apps/api/dist ./apps/api/dist
 USER node

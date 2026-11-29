@@ -1,0 +1,4927 @@
+{
+  "id": "f940b23b-904f-4a89-b8d5-1a3962c8ff34",
+  "prevId": "86c6de9e-1dc4-4527-8a14-e7c165c6abd1",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.cash_expenses": {
+      "name": "cash_expenses",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_mode": {
+          "name": "payment_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'CASH'"
+        },
+        "amount_paise": {
+          "name": "amount_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "raw_transcript": {
+          "name": "raw_transcript",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'VOICE'"
+        },
+        "expense_date": {
+          "name": "expense_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'COMMITTED'"
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "client_created_at": {
+          "name": "client_created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_cash_expenses_shop_date": {
+          "name": "idx_cash_expenses_shop_date",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expense_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cash_expenses_shop_id_shops_id_fk": {
+          "name": "cash_expenses_shop_id_shops_id_fk",
+          "tableFrom": "cash_expenses",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_cash_expenses_idempotency": {
+          "name": "uq_cash_expenses_idempotency",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {
+        "cash_expenses_tenant_isolation": {
+          "name": "cash_expenses_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_cash_expenses_category": {
+          "name": "chk_cash_expenses_category",
+          "value": "category IN ('CASH_EXPENSE', 'OWNER_DRAW')"
+        },
+        "chk_cash_expenses_payment_mode": {
+          "name": "chk_cash_expenses_payment_mode",
+          "value": "payment_mode IN ('CASH', 'UPI')"
+        },
+        "chk_cash_expenses_source": {
+          "name": "chk_cash_expenses_source",
+          "value": "source IN ('VOICE', 'MANUAL', 'OFFLINE_SYNC')"
+        },
+        "chk_cash_expenses_amount_pos": {
+          "name": "chk_cash_expenses_amount_pos",
+          "value": "amount_paise > 0"
+        },
+        "chk_cash_expenses_desc_nonempty": {
+          "name": "chk_cash_expenses_desc_nonempty",
+          "value": "length(trim(description)) > 0"
+        },
+        "chk_cash_expenses_status": {
+          "name": "chk_cash_expenses_status",
+          "value": "status IN ('COMMITTED', 'VOIDED')"
+        },
+        "chk_cash_expenses_void_ts": {
+          "name": "chk_cash_expenses_void_ts",
+          "value": "(status = 'VOIDED' AND voided_at IS NOT NULL) OR (status = 'COMMITTED' AND voided_at IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.customer_aliases": {
+      "name": "customer_aliases",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alias_text": {
+          "name": "alias_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alias_normalized": {
+          "name": "alias_normalized",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_customer_aliases_shop_customer": {
+          "name": "idx_customer_aliases_shop_customer",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_customer_aliases_norm_trgm": {
+          "name": "idx_customer_aliases_norm_trgm",
+          "columns": [
+            {
+              "expression": "alias_normalized",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "customer_aliases_shop_id_shops_id_fk": {
+          "name": "customer_aliases_shop_id_shops_id_fk",
+          "tableFrom": "customer_aliases",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_customer_aliases_customer": {
+          "name": "fk_customer_aliases_customer",
+          "tableFrom": "customer_aliases",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "shop_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_customer_aliases_shop_cust_norm": {
+          "name": "uq_customer_aliases_shop_cust_norm",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "customer_id",
+            "alias_normalized"
+          ]
+        }
+      },
+      "policies": {
+        "customer_aliases_tenant_isolation": {
+          "name": "customer_aliases_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_customer_aliases_nonempty": {
+          "name": "chk_customer_aliases_nonempty",
+          "value": "length(trim(alias_text)) > 0 AND length(trim(alias_normalized)) > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.customers": {
+      "name": "customers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_code": {
+          "name": "customer_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display_name_normalized": {
+          "name": "display_name_normalized",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "preferred_lang": {
+          "name": "preferred_lang",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'hi'"
+        },
+        "credit_limit_paise": {
+          "name": "credit_limit_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 200000
+        },
+        "billing_cycle_day": {
+          "name": "billing_cycle_day",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "whatsapp_opt_in": {
+          "name": "whatsapp_opt_in",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "uq_customers_shop_code": {
+          "name": "uq_customers_shop_code",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "customer_code IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "uq_customers_shop_phone": {
+          "name": "uq_customers_shop_phone",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "phone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "phone IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_customers_shop_active": {
+          "name": "idx_customers_shop_active",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "is_active",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_customers_name_trgm": {
+          "name": "idx_customers_name_trgm",
+          "columns": [
+            {
+              "expression": "display_name_normalized",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "customers_shop_id_shops_id_fk": {
+          "name": "customers_shop_id_shops_id_fk",
+          "tableFrom": "customers",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_customers_shop_id": {
+          "name": "uq_customers_shop_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {
+        "customers_tenant_isolation": {
+          "name": "customers_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_customers_name_nonempty": {
+          "name": "chk_customers_name_nonempty",
+          "value": "length(trim(display_name)) > 0"
+        },
+        "chk_customers_credit_limit_nonneg": {
+          "name": "chk_customers_credit_limit_nonneg",
+          "value": "credit_limit_paise >= 0"
+        },
+        "chk_customers_billing_cycle_day": {
+          "name": "chk_customers_billing_cycle_day",
+          "value": "billing_cycle_day IS NULL OR billing_cycle_day BETWEEN 1 AND 31"
+        },
+        "chk_customers_preferred_lang": {
+          "name": "chk_customers_preferred_lang",
+          "value": "preferred_lang IN ('hi', 'gu', 'mr', 'pa', 'ta', 'te', 'ml', 'bn', 'kn', 'en')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.daily_bill_sequences": {
+      "name": "daily_bill_sequences",
+      "schema": "",
+      "columns": {
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bill_date": {
+          "name": "bill_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_seq": {
+          "name": "last_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "daily_bill_sequences_shop_id_shops_id_fk": {
+          "name": "daily_bill_sequences_shop_id_shops_id_fk",
+          "tableFrom": "daily_bill_sequences",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "pk_daily_bill_sequences": {
+          "name": "pk_daily_bill_sequences",
+          "columns": [
+            "shop_id",
+            "bill_date"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {
+        "daily_bill_sequences_tenant_isolation": {
+          "name": "daily_bill_sequences_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_daily_bill_seq_nonneg": {
+          "name": "chk_daily_bill_seq_nonneg",
+          "value": "last_seq >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.daily_cash_registers": {
+      "name": "daily_cash_registers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opening_float_paise": {
+          "name": "opening_float_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "expected_cash_paise": {
+          "name": "expected_cash_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actual_cash_paise": {
+          "name": "actual_cash_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "variance_paise": {
+          "name": "variance_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "actual_cash_paise - expected_cash_paise",
+            "type": "stored"
+          }
+        },
+        "upi_total_paise": {
+          "name": "upi_total_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'OPEN'"
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "daily_cash_registers_shop_id_shops_id_fk": {
+          "name": "daily_cash_registers_shop_id_shops_id_fk",
+          "tableFrom": "daily_cash_registers",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_daily_cash_registers_shop_date": {
+          "name": "uq_daily_cash_registers_shop_date",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "business_date"
+          ]
+        }
+      },
+      "policies": {
+        "daily_cash_registers_tenant_isolation": {
+          "name": "daily_cash_registers_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_daily_cash_opening_nonneg": {
+          "name": "chk_daily_cash_opening_nonneg",
+          "value": "opening_float_paise >= 0"
+        },
+        "chk_daily_cash_actual_nonneg": {
+          "name": "chk_daily_cash_actual_nonneg",
+          "value": "actual_cash_paise IS NULL OR actual_cash_paise >= 0"
+        },
+        "chk_daily_cash_upi_nonneg": {
+          "name": "chk_daily_cash_upi_nonneg",
+          "value": "upi_total_paise IS NULL OR upi_total_paise >= 0"
+        },
+        "chk_daily_cash_status": {
+          "name": "chk_daily_cash_status",
+          "value": "status IN ('OPEN', 'CLOSED')"
+        },
+        "chk_daily_cash_closed_fields": {
+          "name": "chk_daily_cash_closed_fields",
+          "value": "(status = 'CLOSED' AND expected_cash_paise IS NOT NULL AND actual_cash_paise IS NOT NULL AND closed_at IS NOT NULL) OR (status = 'OPEN' AND closed_at IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.daily_copilot_actions": {
+      "name": "daily_copilot_actions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_date": {
+          "name": "run_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action_type": {
+          "name": "action_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PENDING'"
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "execution_result": {
+          "name": "execution_result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_copilot_shop_date_status": {
+          "name": "idx_copilot_shop_date_status",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "run_date",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_copilot_product": {
+          "name": "idx_copilot_product",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "product_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_copilot_batch": {
+          "name": "idx_copilot_batch",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "batch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "batch_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_copilot_customer": {
+          "name": "idx_copilot_customer",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "customer_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "daily_copilot_actions_shop_id_shops_id_fk": {
+          "name": "daily_copilot_actions_shop_id_shops_id_fk",
+          "tableFrom": "daily_copilot_actions",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "fk_copilot_product": {
+          "name": "fk_copilot_product",
+          "tableFrom": "daily_copilot_actions",
+          "tableTo": "products",
+          "columnsFrom": [
+            "shop_id",
+            "product_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_copilot_batch": {
+          "name": "fk_copilot_batch",
+          "tableFrom": "daily_copilot_actions",
+          "tableTo": "inventory_batches",
+          "columnsFrom": [
+            "shop_id",
+            "batch_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_copilot_customer": {
+          "name": "fk_copilot_customer",
+          "tableFrom": "daily_copilot_actions",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "shop_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_copilot_shop_date_type_dedupe": {
+          "name": "uq_copilot_shop_date_type_dedupe",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "run_date",
+            "action_type",
+            "dedupe_key"
+          ]
+        }
+      },
+      "policies": {
+        "daily_copilot_actions_tenant_isolation": {
+          "name": "daily_copilot_actions_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_copilot_action_type": {
+          "name": "chk_copilot_action_type",
+          "value": "action_type IN ('PRICE_ADVISORY', 'EXPIRY_CLEARANCE', 'RESTOCK_PO', 'OVERDUE_UDHAAR')"
+        },
+        "chk_copilot_status": {
+          "name": "chk_copilot_status",
+          "value": "status IN ('PENDING', 'APPROVED', 'DISMISSED', 'EXECUTED', 'EXPIRED')"
+        },
+        "chk_copilot_payload_object": {
+          "name": "chk_copilot_payload_object",
+          "value": "jsonb_typeof(payload) = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.hold_carts": {
+      "name": "hold_carts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "client_cart_key": {
+          "name": "client_cart_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slot_label": {
+          "name": "slot_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "raw_transcript": {
+          "name": "raw_transcript",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "draft_json": {
+          "name": "draft_json",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PARKED'"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_hold_carts_shop_status": {
+          "name": "idx_hold_carts_shop_status",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "status IN ('ACTIVE', 'PARKED')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_hold_carts_customer": {
+          "name": "idx_hold_carts_customer",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "customer_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "hold_carts_shop_id_shops_id_fk": {
+          "name": "hold_carts_shop_id_shops_id_fk",
+          "tableFrom": "hold_carts",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "fk_hold_carts_customer": {
+          "name": "fk_hold_carts_customer",
+          "tableFrom": "hold_carts",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "shop_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_hold_carts_shop_client_key": {
+          "name": "uq_hold_carts_shop_client_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "client_cart_key"
+          ]
+        }
+      },
+      "policies": {
+        "hold_carts_tenant_isolation": {
+          "name": "hold_carts_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_hold_carts_status": {
+          "name": "chk_hold_carts_status",
+          "value": "status IN ('ACTIVE', 'PARKED', 'COMMITTED', 'DISCARDED')"
+        },
+        "chk_hold_carts_version_pos": {
+          "name": "chk_hold_carts_version_pos",
+          "value": "version >= 1"
+        },
+        "chk_hold_carts_json_object": {
+          "name": "chk_hold_carts_json_object",
+          "value": "jsonb_typeof(draft_json) = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.idempotency_records": {
+      "name": "idempotency_records",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "intent": {
+          "name": "intent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PROCESSING'"
+        },
+        "target_table": {
+          "name": "target_table",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_id": {
+          "name": "target_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "response_status": {
+          "name": "response_status",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "response_body": {
+          "name": "response_body",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "client_created_at": {
+          "name": "client_created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_idempotency_cleanup": {
+          "name": "idx_idempotency_cleanup",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "status IN ('COMMITTED', 'FAILED')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "idempotency_records_shop_id_shops_id_fk": {
+          "name": "idempotency_records_shop_id_shops_id_fk",
+          "tableFrom": "idempotency_records",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_idempotency_shop_key": {
+          "name": "uq_idempotency_shop_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {
+        "idempotency_records_tenant_isolation": {
+          "name": "idempotency_records_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_idempotency_intent": {
+          "name": "chk_idempotency_intent",
+          "value": "intent IN ('SALE', 'PAYMENT', 'EXPENSE', 'PURCHASE', 'VOID', 'RETURN', 'ONBOARDING')"
+        },
+        "chk_idempotency_status": {
+          "name": "chk_idempotency_status",
+          "value": "status IN ('PROCESSING', 'COMMITTED', 'FAILED')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.inventory_batches": {
+      "name": "inventory_batches",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "purchase_receipt_id": {
+          "name": "purchase_receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "batch_no": {
+          "name": "batch_no",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "qty_initial_base": {
+          "name": "qty_initial_base",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "qty_remaining_base": {
+          "name": "qty_remaining_base",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_price_paise": {
+          "name": "cost_price_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "mrp_paise": {
+          "name": "mrp_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "expiry_date": {
+          "name": "expiry_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ACTIVE'"
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_batches_fefo_active": {
+          "name": "idx_batches_fefo_active",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expiry_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "received_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "qty_remaining_base > 0 AND status = 'ACTIVE'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_batches_expiry_alert": {
+          "name": "idx_batches_expiry_alert",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expiry_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "qty_remaining_base > 0 AND status = 'ACTIVE' AND expiry_date IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_batches_purchase_receipt": {
+          "name": "idx_batches_purchase_receipt",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "purchase_receipt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "purchase_receipt_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "inventory_batches_shop_id_shops_id_fk": {
+          "name": "inventory_batches_shop_id_shops_id_fk",
+          "tableFrom": "inventory_batches",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_batches_product": {
+          "name": "fk_batches_product",
+          "tableFrom": "inventory_batches",
+          "tableTo": "products",
+          "columnsFrom": [
+            "shop_id",
+            "product_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_batches_purchase_receipt": {
+          "name": "fk_batches_purchase_receipt",
+          "tableFrom": "inventory_batches",
+          "tableTo": "purchase_receipts",
+          "columnsFrom": [
+            "shop_id",
+            "purchase_receipt_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_inventory_batches_shop_id": {
+          "name": "uq_inventory_batches_shop_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {
+        "inventory_batches_tenant_isolation": {
+          "name": "inventory_batches_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_batches_qty_initial_pos": {
+          "name": "chk_batches_qty_initial_pos",
+          "value": "qty_initial_base > 0"
+        },
+        "chk_batches_qty_remaining_bounds": {
+          "name": "chk_batches_qty_remaining_bounds",
+          "value": "qty_remaining_base >= 0 AND qty_remaining_base <= qty_initial_base"
+        },
+        "chk_batches_prices_nonneg": {
+          "name": "chk_batches_prices_nonneg",
+          "value": "cost_price_paise >= 0 AND mrp_paise >= 0"
+        },
+        "chk_batches_status": {
+          "name": "chk_batches_status",
+          "value": "status IN ('ACTIVE', 'DEPLETED', 'EXPIRED_WRITEOFF')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.invoice_items": {
+      "name": "invoice_items",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_no": {
+          "name": "line_no",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_adhoc": {
+          "name": "is_adhoc",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "sku_code_snapshot": {
+          "name": "sku_code_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "product_name_snapshot": {
+          "name": "product_name_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku_type_snapshot": {
+          "name": "sku_type_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_label_snapshot": {
+          "name": "unit_label_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_unit_base_qty": {
+          "name": "price_unit_base_qty",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "qty_base": {
+          "name": "qty_base",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "qty_returned_base": {
+          "name": "qty_returned_base",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "unit_price_paise": {
+          "name": "unit_price_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "discount_paise": {
+          "name": "discount_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "gst_rate_bps": {
+          "name": "gst_rate_bps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "is_mrp_inclusive": {
+          "name": "is_mrp_inclusive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "taxable_paise": {
+          "name": "taxable_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tax_paise": {
+          "name": "tax_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "cgst_paise": {
+          "name": "cgst_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "sgst_paise": {
+          "name": "sgst_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "line_total_paise": {
+          "name": "line_total_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_invoice_items_shop_invoice": {
+          "name": "idx_invoice_items_shop_invoice",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "invoice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_invoice_items_shop_product_created": {
+          "name": "idx_invoice_items_shop_product_created",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "product_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invoice_items_shop_id_shops_id_fk": {
+          "name": "invoice_items_shop_id_shops_id_fk",
+          "tableFrom": "invoice_items",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_invoice_items_invoice": {
+          "name": "fk_invoice_items_invoice",
+          "tableFrom": "invoice_items",
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "shop_id",
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_invoice_items_product": {
+          "name": "fk_invoice_items_product",
+          "tableFrom": "invoice_items",
+          "tableTo": "products",
+          "columnsFrom": [
+            "shop_id",
+            "product_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_invoice_items_shop_id": {
+          "name": "uq_invoice_items_shop_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "id"
+          ]
+        },
+        "uq_invoice_items_line_no": {
+          "name": "uq_invoice_items_line_no",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "invoice_id",
+            "line_no"
+          ]
+        }
+      },
+      "policies": {
+        "invoice_items_tenant_isolation": {
+          "name": "invoice_items_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_invoice_items_line_no_pos": {
+          "name": "chk_invoice_items_line_no_pos",
+          "value": "line_no > 0"
+        },
+        "chk_invoice_items_product_or_adhoc": {
+          "name": "chk_invoice_items_product_or_adhoc",
+          "value": "product_id IS NOT NULL OR is_adhoc = true"
+        },
+        "chk_invoice_items_sku_type": {
+          "name": "chk_invoice_items_sku_type",
+          "value": "sku_type_snapshot IN ('packed', 'loose')"
+        },
+        "chk_invoice_items_price_unit_pos": {
+          "name": "chk_invoice_items_price_unit_pos",
+          "value": "price_unit_base_qty > 0"
+        },
+        "chk_invoice_items_qty_pos": {
+          "name": "chk_invoice_items_qty_pos",
+          "value": "qty_base > 0"
+        },
+        "chk_invoice_items_qty_returned_bounds": {
+          "name": "chk_invoice_items_qty_returned_bounds",
+          "value": "qty_returned_base >= 0 AND qty_returned_base <= qty_base"
+        },
+        "chk_invoice_items_money_nonneg": {
+          "name": "chk_invoice_items_money_nonneg",
+          "value": "unit_price_paise >= 0 AND discount_paise >= 0 AND taxable_paise >= 0 AND tax_paise >= 0 AND cgst_paise >= 0 AND sgst_paise >= 0"
+        },
+        "chk_invoice_items_gst_bps": {
+          "name": "chk_invoice_items_gst_bps",
+          "value": "gst_rate_bps BETWEEN 0 AND 10000"
+        },
+        "chk_invoice_items_gst_split": {
+          "name": "chk_invoice_items_gst_split",
+          "value": "cgst_paise + sgst_paise = tax_paise"
+        },
+        "chk_invoice_items_line_sum": {
+          "name": "chk_invoice_items_line_sum",
+          "value": "line_total_paise = taxable_paise + tax_paise"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.invoices": {
+      "name": "invoices",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bill_number": {
+          "name": "bill_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'COMMITTED'"
+        },
+        "gst_mode_snapshot": {
+          "name": "gst_mode_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unregistered'"
+        },
+        "subtotal_paise": {
+          "name": "subtotal_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "discount_paise": {
+          "name": "discount_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "taxable_paise": {
+          "name": "taxable_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "tax_paise": {
+          "name": "tax_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "cgst_paise": {
+          "name": "cgst_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "sgst_paise": {
+          "name": "sgst_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "total_paise": {
+          "name": "total_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cash_paid_paise": {
+          "name": "cash_paid_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "upi_paid_paise": {
+          "name": "upi_paid_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "udhaar_paise": {
+          "name": "udhaar_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "change_returned_paise": {
+          "name": "change_returned_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "previous_balance_snapshot_paise": {
+          "name": "previous_balance_snapshot_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "void_refund_cash_paise": {
+          "name": "void_refund_cash_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "void_refund_upi_paise": {
+          "name": "void_refund_upi_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'VOICE'"
+        },
+        "raw_transcript": {
+          "name": "raw_transcript",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "english_summary": {
+          "name": "english_summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "replaces_invoice_id": {
+          "name": "replaces_invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "client_created_at": {
+          "name": "client_created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_business_date": {
+          "name": "void_business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_idempotency_key": {
+          "name": "void_idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "uq_invoices_void_idempotency": {
+          "name": "uq_invoices_void_idempotency",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "void_idempotency_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "void_idempotency_key IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_invoices_shop_customer": {
+          "name": "idx_invoices_shop_customer",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "customer_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_invoices_shop_business_date": {
+          "name": "idx_invoices_shop_business_date",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_invoices_void_business_date": {
+          "name": "idx_invoices_void_business_date",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "void_business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "status = 'VOIDED' AND void_business_date IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_invoices_shop_created": {
+          "name": "idx_invoices_shop_created",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_invoices_replaces": {
+          "name": "idx_invoices_replaces",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "replaces_invoice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "replaces_invoice_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invoices_shop_id_shops_id_fk": {
+          "name": "invoices_shop_id_shops_id_fk",
+          "tableFrom": "invoices",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_invoices_customer": {
+          "name": "fk_invoices_customer",
+          "tableFrom": "invoices",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "shop_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_invoices_replaces_invoice": {
+          "name": "fk_invoices_replaces_invoice",
+          "tableFrom": "invoices",
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "shop_id",
+            "replaces_invoice_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_invoices_shop_id": {
+          "name": "uq_invoices_shop_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "id"
+          ]
+        },
+        "uq_invoices_idempotency": {
+          "name": "uq_invoices_idempotency",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "idempotency_key"
+          ]
+        },
+        "uq_invoices_shop_bill_number": {
+          "name": "uq_invoices_shop_bill_number",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "bill_number"
+          ]
+        }
+      },
+      "policies": {
+        "invoices_tenant_isolation": {
+          "name": "invoices_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_invoices_status": {
+          "name": "chk_invoices_status",
+          "value": "status IN ('COMMITTED', 'PARTIALLY_RETURNED', 'VOIDED')"
+        },
+        "chk_invoices_gst_mode": {
+          "name": "chk_invoices_gst_mode",
+          "value": "gst_mode_snapshot IN ('unregistered', 'composition', 'regular')"
+        },
+        "chk_invoices_source": {
+          "name": "chk_invoices_source",
+          "value": "source IN ('VOICE', 'MANUAL', 'OFFLINE_SYNC')"
+        },
+        "chk_invoices_money_nonneg": {
+          "name": "chk_invoices_money_nonneg",
+          "value": "subtotal_paise >= 0 AND discount_paise >= 0 AND discount_paise <= subtotal_paise AND taxable_paise >= 0 AND tax_paise >= 0 AND cgst_paise >= 0 AND sgst_paise >= 0 AND total_paise >= 0 AND cash_paid_paise >= 0 AND upi_paid_paise >= 0 AND udhaar_paise >= 0 AND change_returned_paise >= 0 AND void_refund_cash_paise >= 0 AND void_refund_upi_paise >= 0"
+        },
+        "chk_invoices_gst_split": {
+          "name": "chk_invoices_gst_split",
+          "value": "cgst_paise + sgst_paise = tax_paise"
+        },
+        "chk_invoices_payment_reconciles": {
+          "name": "chk_invoices_payment_reconciles",
+          "value": "(udhaar_paise = 0 AND cash_paid_paise + upi_paid_paise - change_returned_paise = total_paise) OR (udhaar_paise > 0 AND change_returned_paise = 0 AND cash_paid_paise + upi_paid_paise + udhaar_paise = total_paise)"
+        },
+        "chk_invoices_udhaar_requires_customer": {
+          "name": "chk_invoices_udhaar_requires_customer",
+          "value": "udhaar_paise = 0 OR customer_id IS NOT NULL"
+        },
+        "chk_invoices_void_refund_bounds": {
+          "name": "chk_invoices_void_refund_bounds",
+          "value": "void_refund_cash_paise + void_refund_upi_paise <= total_paise"
+        },
+        "chk_invoices_void_timestamp": {
+          "name": "chk_invoices_void_timestamp",
+          "value": "(status = 'VOIDED' AND voided_at IS NOT NULL AND void_business_date IS NOT NULL) OR (status <> 'VOIDED' AND voided_at IS NULL AND void_business_date IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.ledger_entries": {
+      "name": "ledger_entries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "party_type": {
+          "name": "party_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplier_id": {
+          "name": "supplier_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchase_receipt_id": {
+          "name": "purchase_receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reversed_entry_id": {
+          "name": "reversed_entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tx_idempotency_key": {
+          "name": "tx_idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "entry_seq": {
+          "name": "entry_seq",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "entry_type": {
+          "name": "entry_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_mode": {
+          "name": "payment_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'NA'"
+        },
+        "amount_paise": {
+          "name": "amount_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "entry_date": {
+          "name": "entry_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "raw_transcript": {
+          "name": "raw_transcript",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "uq_ledger_tx_idempotency": {
+          "name": "uq_ledger_tx_idempotency",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "tx_idempotency_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entry_seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "tx_idempotency_key IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "uq_ledger_reversed_entry": {
+          "name": "uq_ledger_reversed_entry",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reversed_entry_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "reversed_entry_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_ledger_customer_bal": {
+          "name": "idx_ledger_customer_bal",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "customer_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_ledger_supplier_bal": {
+          "name": "idx_ledger_supplier_bal",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "supplier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "supplier_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_ledger_eod_cash": {
+          "name": "idx_ledger_eod_cash",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entry_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entry_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "payment_mode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "entry_type IN ('CASH_IN', 'UPI_IN', 'SUPPLIER_PAY', 'VOID_REVERSAL')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_ledger_invoice": {
+          "name": "idx_ledger_invoice",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "invoice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "invoice_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_ledger_purchase": {
+          "name": "idx_ledger_purchase",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "purchase_receipt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "purchase_receipt_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ledger_entries_shop_id_shops_id_fk": {
+          "name": "ledger_entries_shop_id_shops_id_fk",
+          "tableFrom": "ledger_entries",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_ledger_customer": {
+          "name": "fk_ledger_customer",
+          "tableFrom": "ledger_entries",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "shop_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_ledger_supplier": {
+          "name": "fk_ledger_supplier",
+          "tableFrom": "ledger_entries",
+          "tableTo": "suppliers",
+          "columnsFrom": [
+            "shop_id",
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_ledger_invoice": {
+          "name": "fk_ledger_invoice",
+          "tableFrom": "ledger_entries",
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "shop_id",
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_ledger_purchase": {
+          "name": "fk_ledger_purchase",
+          "tableFrom": "ledger_entries",
+          "tableTo": "purchase_receipts",
+          "columnsFrom": [
+            "shop_id",
+            "purchase_receipt_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_ledger_reversed_entry": {
+          "name": "fk_ledger_reversed_entry",
+          "tableFrom": "ledger_entries",
+          "tableTo": "ledger_entries",
+          "columnsFrom": [
+            "shop_id",
+            "reversed_entry_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_ledger_entries_shop_id": {
+          "name": "uq_ledger_entries_shop_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {
+        "ledger_entries_tenant_isolation": {
+          "name": "ledger_entries_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_ledger_party_type": {
+          "name": "chk_ledger_party_type",
+          "value": "party_type IN ('CUSTOMER', 'SUPPLIER')"
+        },
+        "chk_ledger_exclusive_party_fk": {
+          "name": "chk_ledger_exclusive_party_fk",
+          "value": "(party_type = 'CUSTOMER' AND customer_id IS NOT NULL AND supplier_id IS NULL) OR (party_type = 'SUPPLIER' AND supplier_id IS NOT NULL AND customer_id IS NULL)"
+        },
+        "chk_ledger_entry_type": {
+          "name": "chk_ledger_entry_type",
+          "value": "entry_type IN ('OPENING_BALANCE', 'SALE_DEBIT', 'CASH_IN', 'UPI_IN', 'RETURN_CREDIT', 'VOID_REVERSAL', 'SUPPLIER_PURCHASE', 'SUPPLIER_PAY')"
+        },
+        "chk_ledger_direction": {
+          "name": "chk_ledger_direction",
+          "value": "direction IN ('DEBIT', 'CREDIT')"
+        },
+        "chk_ledger_semantic_direction": {
+          "name": "chk_ledger_semantic_direction",
+          "value": "(entry_type = 'SALE_DEBIT' AND party_type = 'CUSTOMER' AND direction = 'DEBIT') OR (entry_type IN ('CASH_IN', 'UPI_IN', 'RETURN_CREDIT') AND party_type = 'CUSTOMER' AND direction = 'CREDIT') OR (entry_type = 'SUPPLIER_PURCHASE' AND party_type = 'SUPPLIER' AND direction = 'CREDIT') OR (entry_type = 'SUPPLIER_PAY' AND party_type = 'SUPPLIER' AND direction = 'DEBIT') OR (entry_type IN ('OPENING_BALANCE', 'VOID_REVERSAL'))"
+        },
+        "chk_ledger_payment_mode": {
+          "name": "chk_ledger_payment_mode",
+          "value": "payment_mode IN ('CASH', 'UPI', 'BANK', 'CREDIT', 'ADJUSTMENT', 'NA')"
+        },
+        "chk_ledger_entry_payment_mode_match": {
+          "name": "chk_ledger_entry_payment_mode_match",
+          "value": "(entry_type = 'CASH_IN' AND payment_mode = 'CASH') OR (entry_type = 'UPI_IN' AND payment_mode = 'UPI') OR (entry_type = 'SUPPLIER_PAY' AND payment_mode IN ('CASH', 'UPI', 'BANK')) OR (entry_type NOT IN ('CASH_IN', 'UPI_IN', 'SUPPLIER_PAY'))"
+        },
+        "chk_ledger_amount_pos": {
+          "name": "chk_ledger_amount_pos",
+          "value": "amount_paise > 0"
+        },
+        "chk_ledger_entry_seq_pos": {
+          "name": "chk_ledger_entry_seq_pos",
+          "value": "entry_seq > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.loose_bins": {
+      "name": "loose_bins",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "qty_remaining_base": {
+          "name": "qty_remaining_base",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_restocked_at": {
+          "name": "last_restocked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "bin_last_emptied_at": {
+          "name": "bin_last_emptied_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_loose_bins_freshness": {
+          "name": "idx_loose_bins_freshness",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "bin_last_emptied_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "qty_remaining_base > 0",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "loose_bins_shop_id_shops_id_fk": {
+          "name": "loose_bins_shop_id_shops_id_fk",
+          "tableFrom": "loose_bins",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_loose_bins_product": {
+          "name": "fk_loose_bins_product",
+          "tableFrom": "loose_bins",
+          "tableTo": "products",
+          "columnsFrom": [
+            "shop_id",
+            "product_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_loose_bins_shop_id": {
+          "name": "uq_loose_bins_shop_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "id"
+          ]
+        },
+        "uq_loose_bins_shop_product": {
+          "name": "uq_loose_bins_shop_product",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "product_id"
+          ]
+        }
+      },
+      "policies": {
+        "loose_bins_tenant_isolation": {
+          "name": "loose_bins_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_loose_bins_qty_nonneg": {
+          "name": "chk_loose_bins_qty_nonneg",
+          "value": "qty_remaining_base >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.product_aliases": {
+      "name": "product_aliases",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alias_text": {
+          "name": "alias_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alias_normalized": {
+          "name": "alias_normalized",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "language_code": {
+          "name": "language_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_product_aliases_shop_product": {
+          "name": "idx_product_aliases_shop_product",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_product_aliases_norm_trgm": {
+          "name": "idx_product_aliases_norm_trgm",
+          "columns": [
+            {
+              "expression": "alias_normalized",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "idx_product_aliases_raw_trgm": {
+          "name": "idx_product_aliases_raw_trgm",
+          "columns": [
+            {
+              "expression": "alias_text",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "product_aliases_shop_id_shops_id_fk": {
+          "name": "product_aliases_shop_id_shops_id_fk",
+          "tableFrom": "product_aliases",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_product_aliases_product": {
+          "name": "fk_product_aliases_product",
+          "tableFrom": "product_aliases",
+          "tableTo": "products",
+          "columnsFrom": [
+            "shop_id",
+            "product_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_product_aliases_shop_product_norm": {
+          "name": "uq_product_aliases_shop_product_norm",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "product_id",
+            "alias_normalized"
+          ]
+        }
+      },
+      "policies": {
+        "product_aliases_tenant_isolation": {
+          "name": "product_aliases_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_product_aliases_nonempty": {
+          "name": "chk_product_aliases_nonempty",
+          "value": "length(trim(alias_text)) > 0 AND length(trim(alias_normalized)) > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.products": {
+      "name": "products",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "supplier_id": {
+          "name": "supplier_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sku_code": {
+          "name": "sku_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "canonical_name": {
+          "name": "canonical_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "canonical_name_normalized": {
+          "name": "canonical_name_normalized",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku_type": {
+          "name": "sku_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_unit": {
+          "name": "base_unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sell_unit_name": {
+          "name": "sell_unit_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sell_unit_base_qty": {
+          "name": "sell_unit_base_qty",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "purchase_unit_name": {
+          "name": "purchase_unit_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pcs'"
+        },
+        "conversion_factor_base": {
+          "name": "conversion_factor_base",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "sell_price_paise": {
+          "name": "sell_price_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_price_paise": {
+          "name": "cost_price_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "gst_rate_bps": {
+          "name": "gst_rate_bps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "is_mrp_inclusive": {
+          "name": "is_mrp_inclusive",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "hsn_code": {
+          "name": "hsn_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "freshness_window_days": {
+          "name": "freshness_window_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "min_threshold_base": {
+          "name": "min_threshold_base",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "is_seasonal": {
+          "name": "is_seasonal",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "seasonal_snoozed_until": {
+          "name": "seasonal_snoozed_until",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_frequent": {
+          "name": "is_frequent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "uq_products_shop_sku_code": {
+          "name": "uq_products_shop_sku_code",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sku_code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "sku_code IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "uq_products_shop_canonical_active": {
+          "name": "uq_products_shop_canonical_active",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "canonical_name_normalized",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "is_active = true",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_products_shop_supplier": {
+          "name": "idx_products_shop_supplier",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "supplier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "supplier_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_products_shop_active_type": {
+          "name": "idx_products_shop_active_type",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "is_active",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sku_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_products_name_trgm": {
+          "name": "idx_products_name_trgm",
+          "columns": [
+            {
+              "expression": "canonical_name_normalized",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "products_shop_id_shops_id_fk": {
+          "name": "products_shop_id_shops_id_fk",
+          "tableFrom": "products",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_products_shop_supplier": {
+          "name": "fk_products_shop_supplier",
+          "tableFrom": "products",
+          "tableTo": "suppliers",
+          "columnsFrom": [
+            "shop_id",
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_products_shop_id": {
+          "name": "uq_products_shop_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {
+        "products_tenant_isolation": {
+          "name": "products_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_products_name_nonempty": {
+          "name": "chk_products_name_nonempty",
+          "value": "length(trim(canonical_name)) > 0"
+        },
+        "chk_products_sku_type": {
+          "name": "chk_products_sku_type",
+          "value": "sku_type IN ('packed', 'loose')"
+        },
+        "chk_products_base_unit": {
+          "name": "chk_products_base_unit",
+          "value": "base_unit IN ('g', 'ml', 'pcs')"
+        },
+        "chk_products_sell_unit_base_qty": {
+          "name": "chk_products_sell_unit_base_qty",
+          "value": "sell_unit_base_qty > 0"
+        },
+        "chk_products_conversion_factor": {
+          "name": "chk_products_conversion_factor",
+          "value": "conversion_factor_base > 0"
+        },
+        "chk_products_sell_price_nonneg": {
+          "name": "chk_products_sell_price_nonneg",
+          "value": "sell_price_paise >= 0"
+        },
+        "chk_products_cost_price_nonneg": {
+          "name": "chk_products_cost_price_nonneg",
+          "value": "cost_price_paise >= 0"
+        },
+        "chk_products_gst_rate_bps": {
+          "name": "chk_products_gst_rate_bps",
+          "value": "gst_rate_bps BETWEEN 0 AND 10000"
+        },
+        "chk_products_min_threshold_nonneg": {
+          "name": "chk_products_min_threshold_nonneg",
+          "value": "min_threshold_base >= 0"
+        },
+        "chk_products_freshness_window": {
+          "name": "chk_products_freshness_window",
+          "value": "freshness_window_days IS NULL OR freshness_window_days > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.purchase_receipts": {
+      "name": "purchase_receipts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "supplier_id": {
+          "name": "supplier_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "supplier_invoice_no": {
+          "name": "supplier_invoice_no",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'COMMITTED'"
+        },
+        "total_paise": {
+          "name": "total_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cash_paid_paise": {
+          "name": "cash_paid_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "upi_paid_paise": {
+          "name": "upi_paid_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "credit_paise": {
+          "name": "credit_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "raw_transcript": {
+          "name": "raw_transcript",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'MANUAL'"
+        },
+        "purchase_date": {
+          "name": "purchase_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_purchase_receipts_shop_supplier": {
+          "name": "idx_purchase_receipts_shop_supplier",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "supplier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "supplier_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_purchase_receipts_shop_date": {
+          "name": "idx_purchase_receipts_shop_date",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "purchase_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "purchase_receipts_shop_id_shops_id_fk": {
+          "name": "purchase_receipts_shop_id_shops_id_fk",
+          "tableFrom": "purchase_receipts",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_purchase_receipts_supplier": {
+          "name": "fk_purchase_receipts_supplier",
+          "tableFrom": "purchase_receipts",
+          "tableTo": "suppliers",
+          "columnsFrom": [
+            "shop_id",
+            "supplier_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_purchase_receipts_shop_id": {
+          "name": "uq_purchase_receipts_shop_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "id"
+          ]
+        },
+        "uq_purchase_receipts_idempotency": {
+          "name": "uq_purchase_receipts_idempotency",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {
+        "purchase_receipts_tenant_isolation": {
+          "name": "purchase_receipts_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_purchase_receipts_status": {
+          "name": "chk_purchase_receipts_status",
+          "value": "status IN ('COMMITTED', 'VOIDED')"
+        },
+        "chk_purchase_receipts_source": {
+          "name": "chk_purchase_receipts_source",
+          "value": "source IN ('VOICE', 'MANUAL', 'OCR', 'OFFLINE_SYNC')"
+        },
+        "chk_purchase_receipts_amounts_nonneg": {
+          "name": "chk_purchase_receipts_amounts_nonneg",
+          "value": "total_paise >= 0 AND cash_paid_paise >= 0 AND upi_paid_paise >= 0 AND credit_paise >= 0"
+        },
+        "chk_purchase_receipts_split_sum": {
+          "name": "chk_purchase_receipts_split_sum",
+          "value": "cash_paid_paise + upi_paid_paise + credit_paise = total_paise"
+        },
+        "chk_purchase_receipts_credit_supplier": {
+          "name": "chk_purchase_receipts_credit_supplier",
+          "value": "credit_paise = 0 OR supplier_id IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.reminder_outbox": {
+      "name": "reminder_outbox",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'DEFERRED'"
+        },
+        "attempt_count": {
+          "name": "attempt_count",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scheduled_at": {
+          "name": "scheduled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_reminder_outbox_poll": {
+          "name": "idx_reminder_outbox_poll",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "scheduled_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "status = 'QUEUED'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_reminder_outbox_customer": {
+          "name": "idx_reminder_outbox_customer",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_reminder_outbox_invoice": {
+          "name": "idx_reminder_outbox_invoice",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "invoice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "invoice_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "reminder_outbox_shop_id_shops_id_fk": {
+          "name": "reminder_outbox_shop_id_shops_id_fk",
+          "tableFrom": "reminder_outbox",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "fk_reminder_outbox_customer": {
+          "name": "fk_reminder_outbox_customer",
+          "tableFrom": "reminder_outbox",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "shop_id",
+            "customer_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_reminder_outbox_invoice": {
+          "name": "fk_reminder_outbox_invoice",
+          "tableFrom": "reminder_outbox",
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "shop_id",
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_reminder_outbox_idempotency": {
+          "name": "uq_reminder_outbox_idempotency",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "policies": {
+        "reminder_outbox_tenant_isolation": {
+          "name": "reminder_outbox_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_reminder_channel": {
+          "name": "chk_reminder_channel",
+          "value": "channel IN ('WHATSAPP', 'SMS')"
+        },
+        "chk_reminder_status": {
+          "name": "chk_reminder_status",
+          "value": "status IN ('DEFERRED', 'QUEUED', 'SENT', 'FAILED', 'CANCELLED')"
+        },
+        "chk_reminder_attempt_nonneg": {
+          "name": "chk_reminder_attempt_nonneg",
+          "value": "attempt_count >= 0"
+        },
+        "chk_reminder_payload_object": {
+          "name": "chk_reminder_payload_object",
+          "value": "jsonb_typeof(payload) = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.shops": {
+      "name": "shops",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "preset_type": {
+          "name": "preset_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'kirana'"
+        },
+        "default_language": {
+          "name": "default_language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'hi'"
+        },
+        "gst_mode": {
+          "name": "gst_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unregistered'"
+        },
+        "upi_vpa": {
+          "name": "upi_vpa",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "opening_cash_paise": {
+          "name": "opening_cash_paise",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "pin_hash": {
+          "name": "pin_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owner_phone": {
+          "name": "owner_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gstin": {
+          "name": "gstin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "timezone": {
+          "name": "timezone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Asia/Kolkata'"
+        },
+        "expiry_alert_days": {
+          "name": "expiry_alert_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 5
+        },
+        "is_onboarded": {
+          "name": "is_onboarded",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "onboarded_at": {
+          "name": "onboarded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "uq_shops_owner_phone": {
+          "name": "uq_shops_owner_phone",
+          "columns": [
+            {
+              "expression": "owner_phone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "owner_phone IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "shops_select_tenant_or_system": {
+          "name": "shops_select_tenant_or_system",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "public"
+          ],
+          "using": "id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid) OR current_setting('app.system_scope', true) = 'system'"
+        },
+        "shops_insert_self": {
+          "name": "shops_insert_self",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "public"
+          ],
+          "withCheck": "id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        },
+        "shops_update_self": {
+          "name": "shops_update_self",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "public"
+          ],
+          "using": "id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        },
+        "shops_delete_self": {
+          "name": "shops_delete_self",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "public"
+          ],
+          "using": "id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_shops_name_nonempty": {
+          "name": "chk_shops_name_nonempty",
+          "value": "length(trim(name)) > 0"
+        },
+        "chk_shops_preset_type": {
+          "name": "chk_shops_preset_type",
+          "value": "preset_type IN ('kirana', 'dairy', 'produce', 'stationery', 'general', 'mini_supermarket')"
+        },
+        "chk_shops_default_language": {
+          "name": "chk_shops_default_language",
+          "value": "default_language IN ('hi', 'gu', 'mr', 'pa', 'ta', 'te', 'ml', 'bn', 'kn', 'en')"
+        },
+        "chk_shops_gst_mode": {
+          "name": "chk_shops_gst_mode",
+          "value": "gst_mode IN ('unregistered', 'composition', 'regular')"
+        },
+        "chk_shops_opening_cash_nonneg": {
+          "name": "chk_shops_opening_cash_nonneg",
+          "value": "opening_cash_paise >= 0"
+        },
+        "chk_shops_expiry_alert_days": {
+          "name": "chk_shops_expiry_alert_days",
+          "value": "expiry_alert_days BETWEEN 1 AND 365"
+        },
+        "chk_shops_gstin_format": {
+          "name": "chk_shops_gstin_format",
+          "value": "gstin IS NULL OR gstin ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'"
+        },
+        "chk_shops_upi_vpa_format": {
+          "name": "chk_shops_upi_vpa_format",
+          "value": "upi_vpa IS NULL OR upi_vpa ~ '^[^@[[:space:]]]+@[^@[[:space:]]]+$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.stock_movements": {
+      "name": "stock_movements",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "loose_bin_id": {
+          "name": "loose_bin_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "invoice_item_id": {
+          "name": "invoice_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchase_receipt_id": {
+          "name": "purchase_receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "movement_type": {
+          "name": "movement_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "qty_delta_base": {
+          "name": "qty_delta_base",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_cost_paise_snapshot": {
+          "name": "unit_cost_paise_snapshot",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_stock_movements_shop_product_created": {
+          "name": "idx_stock_movements_shop_product_created",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_stock_movements_shop_invoice_item": {
+          "name": "idx_stock_movements_shop_invoice_item",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "invoice_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "invoice_item_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_stock_movements_shop_invoice": {
+          "name": "idx_stock_movements_shop_invoice",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "invoice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "invoice_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_stock_movements_shop_batch": {
+          "name": "idx_stock_movements_shop_batch",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "batch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "batch_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_stock_movements_shop_loose_bin": {
+          "name": "idx_stock_movements_shop_loose_bin",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "loose_bin_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "loose_bin_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_stock_movements_shop_purchase": {
+          "name": "idx_stock_movements_shop_purchase",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "purchase_receipt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "purchase_receipt_id IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "stock_movements_shop_id_shops_id_fk": {
+          "name": "stock_movements_shop_id_shops_id_fk",
+          "tableFrom": "stock_movements",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_stock_movements_product": {
+          "name": "fk_stock_movements_product",
+          "tableFrom": "stock_movements",
+          "tableTo": "products",
+          "columnsFrom": [
+            "shop_id",
+            "product_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_stock_movements_batch": {
+          "name": "fk_stock_movements_batch",
+          "tableFrom": "stock_movements",
+          "tableTo": "inventory_batches",
+          "columnsFrom": [
+            "shop_id",
+            "batch_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_stock_movements_loose_bin": {
+          "name": "fk_stock_movements_loose_bin",
+          "tableFrom": "stock_movements",
+          "tableTo": "loose_bins",
+          "columnsFrom": [
+            "shop_id",
+            "loose_bin_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_stock_movements_invoice": {
+          "name": "fk_stock_movements_invoice",
+          "tableFrom": "stock_movements",
+          "tableTo": "invoices",
+          "columnsFrom": [
+            "shop_id",
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_stock_movements_invoice_item": {
+          "name": "fk_stock_movements_invoice_item",
+          "tableFrom": "stock_movements",
+          "tableTo": "invoice_items",
+          "columnsFrom": [
+            "shop_id",
+            "invoice_item_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_stock_movements_purchase": {
+          "name": "fk_stock_movements_purchase",
+          "tableFrom": "stock_movements",
+          "tableTo": "purchase_receipts",
+          "columnsFrom": [
+            "shop_id",
+            "purchase_receipt_id"
+          ],
+          "columnsTo": [
+            "shop_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "stock_movements_tenant_isolation": {
+          "name": "stock_movements_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_stock_movements_type": {
+          "name": "chk_stock_movements_type",
+          "value": "movement_type IN ('OPENING_STOCK', 'PURCHASE_IN', 'SALE_OUT', 'VOID_RESTORE', 'RETURN_RESTORE', 'WASTAGE_OUT', 'EXPIRED_WRITEOFF', 'ADJUSTMENT', 'BIN_ROTATION')"
+        },
+        "chk_stock_movements_exclusive_bucket": {
+          "name": "chk_stock_movements_exclusive_bucket",
+          "value": "((batch_id IS NOT NULL)::int + (loose_bin_id IS NOT NULL)::int) = 1"
+        },
+        "chk_stock_movements_qty_sign": {
+          "name": "chk_stock_movements_qty_sign",
+          "value": "(movement_type IN ('OPENING_STOCK', 'PURCHASE_IN', 'VOID_RESTORE', 'RETURN_RESTORE') AND qty_delta_base > 0) OR (movement_type IN ('SALE_OUT', 'WASTAGE_OUT', 'EXPIRED_WRITEOFF') AND qty_delta_base < 0) OR (movement_type = 'ADJUSTMENT' AND qty_delta_base <> 0) OR (movement_type = 'BIN_ROTATION' AND qty_delta_base = 0)"
+        },
+        "chk_stock_movements_cost_nonneg": {
+          "name": "chk_stock_movements_cost_nonneg",
+          "value": "unit_cost_paise_snapshot >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.suppliers": {
+      "name": "suppliers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shop_id": {
+          "name": "shop_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name_normalized": {
+          "name": "name_normalized",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gstin": {
+          "name": "gstin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lead_time_days": {
+          "name": "lead_time_days",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 2
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_suppliers_shop_active": {
+          "name": "idx_suppliers_shop_active",
+          "columns": [
+            {
+              "expression": "shop_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "is_active",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_suppliers_name_trgm": {
+          "name": "idx_suppliers_name_trgm",
+          "columns": [
+            {
+              "expression": "name_normalized",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "suppliers_shop_id_shops_id_fk": {
+          "name": "suppliers_shop_id_shops_id_fk",
+          "tableFrom": "suppliers",
+          "tableTo": "shops",
+          "columnsFrom": [
+            "shop_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "uq_suppliers_shop_id": {
+          "name": "uq_suppliers_shop_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "id"
+          ]
+        },
+        "uq_suppliers_shop_name_norm": {
+          "name": "uq_suppliers_shop_name_norm",
+          "nullsNotDistinct": false,
+          "columns": [
+            "shop_id",
+            "name_normalized"
+          ]
+        }
+      },
+      "policies": {
+        "suppliers_tenant_isolation": {
+          "name": "suppliers_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)",
+          "withCheck": "shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)"
+        }
+      },
+      "checkConstraints": {
+        "chk_suppliers_name_nonempty": {
+          "name": "chk_suppliers_name_nonempty",
+          "value": "length(trim(name)) > 0"
+        },
+        "chk_suppliers_lead_time": {
+          "name": "chk_suppliers_lead_time",
+          "value": "lead_time_days BETWEEN 0 AND 180"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
