@@ -232,40 +232,38 @@ export function CommitActionBar({
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          disabled={isSubmitting || hasAmbiguity || missingCustomerForUdhaar || hasEmptyContent}
-          onClick={() => void handleCommit()}
-          className="min-h-[48px] px-5 text-base"
-        >
-          {isAuthenticated && isOnline ? (
-            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-          ) : isAuthenticated ? (
-            <CloudUpload className="h-5 w-5" aria-hidden="true" />
-          ) : (
-            <Database className="h-5 w-5" aria-hidden="true" />
-          )}
-          {buttonLabel}
-        </Button>
+      <Button
+        type="button"
+        disabled={isSubmitting || hasAmbiguity || missingCustomerForUdhaar || hasEmptyContent}
+        onClick={() => void handleCommit()}
+        className="min-h-[50px] w-full text-base font-bold"
+      >
+        {isAuthenticated && isOnline ? (
+          <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+        ) : isAuthenticated ? (
+          <CloudUpload className="h-5 w-5" aria-hidden="true" />
+        ) : (
+          <Database className="h-5 w-5" aria-hidden="true" />
+        )}
+        {buttonLabel}
+      </Button>
 
-        {hasAmbiguity ? (
-          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-800">
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {labels.counter.resolveAmbiguityFirst}
-          </span>
-        ) : missingCustomerForUdhaar ? (
-          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-800">
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {labels.counter.selectCustomerForUdhaar}
-          </span>
-        ) : null}
-      </div>
+      {hasAmbiguity ? (
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {labels.counter.resolveAmbiguityFirst}
+        </span>
+      ) : missingCustomerForUdhaar ? (
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {labels.counter.selectCustomerForUdhaar}
+        </span>
+      ) : null}
 
       {errorMsg ? (
         <p
           role="alert"
-          className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800"
+          className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800"
         >
           {errorMsg}
         </p>

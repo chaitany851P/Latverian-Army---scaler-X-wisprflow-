@@ -399,18 +399,57 @@ export function ShopWorkspace() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-3">
+    <div className="min-h-screen bg-[#F7F6F2] pb-24 text-stone-900 md:pb-12">
+      <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 shadow-xs">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 32 32"
+                fill="none"
+                className="h-6 w-6"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6.5 10.5L11.5 21.5L16.5 10.5"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M20 12V20M23.5 9V23M27 13.5V18.5"
+                  stroke="#A7F3D0"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                VoiceKhata
-              </h1>
-              <p className="flex items-center gap-1.5 text-sm text-slate-600">
-                <Store className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-extrabold tracking-tight text-stone-950 sm:text-2xl">
+                  VoiceKhata
+                </h1>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${
+                    activeShop
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-stone-200 bg-stone-100 text-stone-600"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      activeShop ? "bg-emerald-600" : "bg-stone-400"
+                    }`}
+                  />
+                  {activeShop ? "Live POS" : "Sandbox"}
+                </span>
+              </div>
+              <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-stone-500">
+                <Store className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                 {activeShop ? (
-                  <span className="font-semibold text-emerald-800">
+                  <span className="font-semibold text-stone-800">
                     {activeShop.name} · {PRESET_LABELS[activeShop.presetType]}
                   </span>
                 ) : (
@@ -421,13 +460,28 @@ export function ShopWorkspace() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex min-h-[48px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3">
-              <Languages className="h-4 w-4 text-slate-600" aria-hidden="true" />
+            {activeShop && bootstrapRegister ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab("galla")}
+                className="hidden cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-[#F7F6F2] px-3 py-2 text-left transition-colors hover:border-stone-300 lg:inline-flex"
+              >
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                  Galla
+                </span>
+                <span className="vk-mono-num text-sm font-bold text-stone-900">
+                  ₹{formatPaiseAsRupees(bootstrapRegister.expectedCashPaise)}
+                </span>
+              </button>
+            ) : null}
+
+            <div className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 shadow-[0_1px_0_rgba(28,25,23,0.03)]">
+              <Languages className="h-4 w-4 text-stone-500" aria-hidden="true" />
               <select
                 aria-label="App and voice language"
                 value={locale}
                 onChange={(e) => setLocale(e.target.value as AppLocale)}
-                className="bg-transparent text-base font-medium text-slate-900 focus:outline-none"
+                className="cursor-pointer bg-transparent text-sm font-semibold text-stone-900 focus:outline-none"
               >
                 {SUPPORTED_LOCALES.map((loc) => (
                   <option key={loc.code} value={loc.code}>
@@ -444,7 +498,7 @@ export function ShopWorkspace() {
                 onChange={(e) =>
                   setSandboxPreset(StorePresetSchema.parse(e.target.value))
                 }
-                className="min-h-[48px] rounded-xl border border-slate-300 bg-white px-3 text-base font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
+                className="min-h-[44px] cursor-pointer rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-900 shadow-[0_1px_0_rgba(28,25,23,0.03)] focus:border-emerald-700 focus:outline-none"
               >
                 {StorePresetSchema.options.map((p) => (
                   <option key={p} value={p}>
@@ -458,12 +512,12 @@ export function ShopWorkspace() {
               type="button"
               variant="outline"
               onClick={() => setSyncDrawerOpen(true)}
-              className="min-h-[48px] px-3.5 text-sm"
+              className="min-h-[44px] px-3.5 text-sm"
             >
               {isSyncing ? (
                 <RefreshCw className="h-4 w-4 animate-spin text-emerald-700" aria-hidden="true" />
               ) : syncCounts.needsAttentionCount > 0 ? (
-                <AlertTriangle className="h-4 w-4 text-red-700" aria-hidden="true" />
+                <AlertTriangle className="h-4 w-4 text-red-600" aria-hidden="true" />
               ) : isOnline ? (
                 <Wifi className="h-4 w-4 text-emerald-700" aria-hidden="true" />
               ) : (
@@ -472,7 +526,7 @@ export function ShopWorkspace() {
               <span>{isOnline ? labels.sync.onlineLabel : labels.sync.offlineLabel}</span>
               {totalBadgeCount > 0 ? (
                 <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
+                  className={`vk-mono-num rounded-full px-2 py-0.5 text-xs font-bold ${
                     syncCounts.needsAttentionCount > 0
                       ? "bg-red-100 text-red-900"
                       : "bg-amber-100 text-amber-900"
@@ -488,7 +542,7 @@ export function ShopWorkspace() {
                 type="button"
                 variant="outline"
                 onClick={() => void handleSignOut()}
-                className="min-h-[48px] px-3.5 text-sm"
+                className="min-h-[44px] px-3.5 text-sm"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 {labels.auth.logout}
@@ -500,7 +554,7 @@ export function ShopWorkspace() {
                   setAuthView("login");
                   setAuthModalOpen(true);
                 }}
-                className="min-h-[48px] px-4 text-sm"
+                className="min-h-[44px] px-4 text-sm"
               >
                 <LogIn className="h-4 w-4" aria-hidden="true" />
                 {labels.auth.loginOrSetup}
@@ -509,46 +563,51 @@ export function ShopWorkspace() {
           </div>
         </div>
 
-        {/* Desktop top tab strip */}
-        <nav
-          aria-label="Workspace Sections"
-          className="mx-auto hidden max-w-5xl items-center gap-2 border-t border-slate-100 px-4 py-2 md:flex"
-        >
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`inline-flex min-h-[48px] items-center gap-2 rounded-xl px-4 text-base font-semibold transition-colors ${
-                  active
-                    ? "bg-emerald-600 text-white"
-                    : "text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                <Icon className="h-5 w-5" aria-hidden="true" />
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Desktop structural workspace tab bar */}
+        <div className="hidden border-t border-stone-200/80 bg-[#FAF9F6] md:block">
+          <nav
+            aria-label="Workspace Sections"
+            className="mx-auto flex max-w-7xl items-center gap-1 px-4 sm:px-6"
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`relative inline-flex min-h-[46px] cursor-pointer items-center gap-2 border-b-2 px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    active
+                      ? "border-emerald-700 bg-white text-stone-950"
+                      : "border-transparent text-stone-600 hover:bg-stone-100/80 hover:text-stone-900"
+                  }`}
+                >
+                  <Icon
+                    className={`h-4 w-4 ${active ? "text-emerald-700" : "text-stone-500"}`}
+                    aria-hidden="true"
+                  />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
       </header>
 
       {workspaceNotice ? (
-        <div className="mx-auto mt-3 max-w-5xl px-4">
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-base font-medium text-emerald-900">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+        <div className="mx-auto mt-3 max-w-7xl px-4 sm:px-6">
+          <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
             <span>{workspaceNotice}</span>
           </div>
         </div>
       ) : null}
 
       {!isOnline ? (
-        <div className="mx-auto mt-3 max-w-5xl px-4">
-          <div className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-base font-medium text-amber-900">
-            <CloudOff className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+        <div className="mx-auto mt-3 max-w-7xl px-4 sm:px-6">
+          <div className="flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
+            <CloudOff className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
             <span>
               Offline mode active — bills &amp; khata entries save in IndexedDB and sync automatically when online.
             </span>
@@ -556,7 +615,7 @@ export function ShopWorkspace() {
         </div>
       ) : null}
 
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto max-w-7xl">
         {activeTab === "counter" ? (
           <CounterBench
             mode="embedded"
@@ -631,7 +690,7 @@ export function ShopWorkspace() {
         ) : null}
 
         {activeTab === "khata" ? (
-          <main className="px-4 py-6">
+          <main className="px-4 py-6 sm:px-6">
             <KhataTab
               locale={locale}
               isAuthenticated={Boolean(activeShop)}
@@ -655,7 +714,7 @@ export function ShopWorkspace() {
         ) : null}
 
         {activeTab === "inventory" ? (
-          <main className="px-4 py-6">
+          <main className="px-4 py-6 sm:px-6">
             <InventoryTab
               locale={locale}
               preset={activePreset}
@@ -675,7 +734,7 @@ export function ShopWorkspace() {
         ) : null}
 
         {activeTab === "galla" ? (
-          <main className="px-4 py-6">
+          <main className="px-4 py-6 sm:px-6">
             <GallaTab
               locale={locale}
               initialRegister={bootstrapRegister}
@@ -694,7 +753,7 @@ export function ShopWorkspace() {
         ) : null}
 
         {activeTab === "copilot" ? (
-          <main className="px-4 py-6">
+          <main className="px-4 py-6 sm:px-6">
             <CopilotTab
               locale={locale}
               isAuthenticated={Boolean(activeShop)}
@@ -713,7 +772,7 @@ export function ShopWorkspace() {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile Bottom Navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-xs md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur-md md:hidden"
       >
         <div className="mx-auto grid max-w-lg grid-cols-5 gap-1 px-2 py-1.5">
           {navItems.map((item) => {
@@ -724,14 +783,17 @@ export function ShopWorkspace() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-semibold transition-colors ${
+                className={`flex min-h-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold transition-colors ${
                   active
                     ? "bg-emerald-50 text-emerald-800"
-                    : "text-slate-600 hover:bg-slate-50"
+                    : "text-stone-600 hover:bg-stone-100"
                 }`}
               >
-                <Icon className="h-5 w-5" aria-hidden="true" />
-                <span className="truncate max-w-full">{item.label}</span>
+                <Icon
+                  className={`h-5 w-5 ${active ? "text-emerald-700" : "text-stone-500"}`}
+                  aria-hidden="true"
+                />
+                <span className="max-w-full truncate">{item.label}</span>
               </button>
             );
           })}
@@ -740,7 +802,7 @@ export function ShopWorkspace() {
 
       {/* Auth / Store Onboarding Modal */}
       <Dialog open={authModalOpen} onOpenChange={setAuthModalOpen}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
           <DialogTitle className="sr-only">
             {authView === "login" ? labels.auth.title : labels.onboarding.title}
           </DialogTitle>

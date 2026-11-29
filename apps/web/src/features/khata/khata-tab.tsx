@@ -604,13 +604,19 @@ export function KhataTab({
     () => customers.filter((c) => c.riskTier === "RED").length,
     [customers]
   );
+  const amberCount = useMemo(
+    () => customers.filter((c) => c.riskTier === "AMBER").length,
+    [customers]
+  );
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">{labels.khata.title}</h2>
-          <p className="text-sm text-slate-600">
+          <h2 className="text-2xl font-extrabold tracking-tight text-stone-950">
+            {labels.khata.title}
+          </h2>
+          <p className="mt-0.5 text-sm text-stone-600">
             {isAuthenticated
               ? isOnline
                 ? "Live PostgreSQL ledger & risk tiers"
@@ -626,7 +632,7 @@ export function KhataTab({
               variant="outline"
               onClick={() => void loadCustomers()}
               disabled={isLoading}
-              className="min-h-[48px] px-4 text-sm"
+              className="min-h-[44px] px-4 text-sm"
             >
               <RefreshCw
                 className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
@@ -638,17 +644,17 @@ export function KhataTab({
           <Button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="min-h-[48px] px-4 text-base"
+            className="min-h-[44px] px-4 text-sm"
           >
-            <UserPlus className="h-5 w-5" aria-hidden="true" />
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
             {labels.khata.addCustomer}
           </Button>
         </div>
       </div>
 
       {notice ? (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-base font-medium text-emerald-900">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
           <span>{notice}</span>
         </div>
       ) : null}
@@ -656,29 +662,48 @@ export function KhataTab({
       {errorMsg ? (
         <div
           role="alert"
-          className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-800"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"
         >
           {errorMsg}
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-sm font-medium text-slate-600">{labels.khata.totalReceivable}</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+      {/* Ledger Summary KPI Bar */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            {labels.khata.totalReceivable}
+          </p>
+          <p className="vk-mono-num mt-1.5 text-2xl font-extrabold text-stone-950">
             ₹{formatPaiseAsRupees(totalReceivablePaise)}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-sm font-medium text-slate-600">{labels.khata.overdueCount}</p>
-          <p className="mt-1 text-2xl font-bold text-red-700 tabular-nums">{redCount}</p>
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            {labels.khata.overdueCount}
+          </p>
+          <div className="mt-1.5 flex items-baseline gap-2.5">
+            <p className="vk-mono-num text-2xl font-extrabold text-red-600">{redCount}</p>
+            <span className="vk-mono-num text-xs font-semibold text-amber-700">
+              + {amberCount} Amber watch
+            </span>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            Total Khata Accounts
+          </p>
+          <p className="vk-mono-num mt-1.5 text-2xl font-extrabold text-emerald-700">
+            {customers.length}
+          </p>
         </div>
       </div>
 
+      {/* Search & Risk Filter Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
             aria-hidden="true"
           />
           <input
@@ -686,7 +711,7 @@ export function KhataTab({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={labels.khata.searchPlaceholder}
-            className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white pl-11 pr-4 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+            className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white pl-10 pr-4 text-sm font-medium text-stone-950 placeholder:text-stone-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/15"
           />
         </div>
 
@@ -696,10 +721,10 @@ export function KhataTab({
               key={tier}
               type="button"
               onClick={() => setRiskFilter(tier)}
-              className={`min-h-[48px] rounded-xl border px-3.5 text-sm font-semibold transition-colors ${
+              className={`min-h-[46px] cursor-pointer rounded-xl border px-3.5 text-xs font-bold uppercase tracking-wider transition-all active:scale-[0.985] ${
                 riskFilter === tier
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "border-stone-900 bg-stone-900 text-white"
+                  : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
               }`}
             >
               {tier === "ALL" ? labels.khata.allFilter : tier}
@@ -708,62 +733,88 @@ export function KhataTab({
         </div>
       </div>
 
+      {/* Unified Hairline Customer Ledger List */}
       {filteredCustomers.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-base text-slate-600">
+        <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm font-medium text-stone-600">
           {labels.khata.noCustomers}
         </div>
       ) : (
-        <div className="space-y-2.5">
-          {filteredCustomers.map((cust) => (
-            <button
-              key={cust.id}
-              type="button"
-              onClick={() => void openCustomerStatement(cust)}
-              className="flex min-h-[72px] w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition-colors hover:border-emerald-500 hover:bg-emerald-50/30"
-            >
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-base font-bold text-slate-900">
-                    {cust.displayName}
-                  </span>
-                  <RiskBadge tier={cust.riskTier} locale={locale} />
+        <div className="divide-y divide-stone-200 overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-[0_1px_6px_rgba(28,25,23,0.04)]">
+          {filteredCustomers.map((cust) => {
+            const limitRatio =
+              cust.creditLimitPaise > 0
+                ? Math.min(100, Math.round((Math.max(0, cust.balancePaise) / cust.creditLimitPaise) * 100))
+                : 0;
+            return (
+              <button
+                key={cust.id}
+                type="button"
+                onClick={() => void openCustomerStatement(cust)}
+                className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[#FAF9F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-700"
+              >
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-base font-bold text-stone-950">
+                      {cust.displayName}
+                    </span>
+                    <RiskBadge tier={cust.riskTier} locale={locale} />
+                  </div>
+                  <p className="vk-mono-num text-xs text-stone-500">
+                    {cust.phone ? cust.phone : "No phone"}
+                    {cust.oldestDueDate ? ` · Due ${cust.oldestDueDate}` : ""}
+                  </p>
+                  {cust.creditLimitPaise > 0 ? (
+                    <div className="flex max-w-xs items-center gap-2">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200">
+                        <div
+                          style={{ width: `${limitRatio}%` }}
+                          className={`h-full rounded-full ${
+                            cust.riskTier === "RED" || limitRatio >= 90
+                              ? "bg-red-600"
+                              : cust.riskTier === "AMBER" || limitRatio >= 65
+                                ? "bg-amber-600"
+                                : "bg-emerald-600"
+                          }`}
+                        />
+                      </div>
+                      <span className="vk-mono-num text-[11px] font-semibold text-stone-500">
+                        {limitRatio}%
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
-                <p className="text-sm text-slate-600">
-                  {cust.phone ? cust.phone : "No phone"}
-                  {cust.oldestDueDate ? ` · Due ${cust.oldestDueDate}` : ""}
-                </p>
-              </div>
 
-              <div className="text-right tabular-nums">
-                <p
-                  className={`text-lg font-bold ${
-                    cust.balancePaise > 0 ? "text-amber-800" : "text-emerald-700"
-                  }`}
-                >
-                  ₹{formatPaiseAsRupees(cust.balancePaise)}
-                </p>
-                <p className="text-xs text-slate-500">
-                  Limit ₹{formatPaiseAsRupees(cust.creditLimitPaise)}
-                </p>
-              </div>
-            </button>
-          ))}
+                <div className="vk-mono-num text-right">
+                  <p
+                    className={`text-lg font-extrabold ${
+                      cust.balancePaise > 0 ? "text-amber-700" : "text-emerald-700"
+                    }`}
+                  >
+                    ₹{formatPaiseAsRupees(cust.balancePaise)}
+                  </p>
+                  <p className="text-xs font-medium text-stone-500">
+                    Limit ₹{formatPaiseAsRupees(cust.creditLimitPaise)}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
 
       {/* Add Customer Dialog */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
-          <DialogTitle className="text-xl font-bold text-slate-900">
+          <DialogTitle className="text-xl font-extrabold text-stone-950">
             {labels.khata.addCustomer}
           </DialogTitle>
-          <DialogDescription className="mt-1 text-base text-slate-600">
+          <DialogDescription className="mt-1 text-sm text-stone-600">
             Add a regular credit or cash customer to your shop khata.
           </DialogDescription>
 
           <form onSubmit={(e) => void handleSubmitAddCustomer(e)} className="mt-4 space-y-4">
             <label className="block space-y-1">
-              <span className="text-base font-medium text-slate-800">
+              <span className="text-sm font-semibold text-stone-800">
                 {labels.khata.displayNameLabel}
               </span>
               <input
@@ -772,13 +823,13 @@ export function KhataTab({
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="e.g. Suresh Patel"
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+                className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base text-stone-950 focus:border-emerald-700 focus:outline-none"
               />
             </label>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">
+                <span className="text-sm font-semibold text-stone-800">
                   {labels.khata.phoneLabel}
                 </span>
                 <input
@@ -787,16 +838,16 @@ export function KhataTab({
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="9876543210"
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
+                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base text-stone-950 focus:border-emerald-700 focus:outline-none"
                 />
               </label>
 
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">Preferred Lang</span>
+                <span className="text-sm font-semibold text-stone-800">Preferred Lang</span>
                 <select
                   value={newLang}
                   onChange={(e) => setNewLang(LocaleCodeSchema.parse(e.target.value))}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-950 focus:border-emerald-700 focus:outline-none"
                 >
                   {SUPPORTED_LOCALES.map((loc) => (
                     <option key={loc.code} value={loc.code}>
@@ -809,7 +860,7 @@ export function KhataTab({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">
+                <span className="text-sm font-semibold text-stone-800">
                   {labels.khata.creditLimitLabel}
                 </span>
                 <input
@@ -818,12 +869,12 @@ export function KhataTab({
                   step="0.01"
                   value={newLimitRupees}
                   onChange={(e) => setNewLimitRupees(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
+                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
                 />
               </label>
 
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">
+                <span className="text-sm font-semibold text-stone-800">
                   {labels.khata.openingBalanceLabel}
                 </span>
                 <input
@@ -832,13 +883,13 @@ export function KhataTab({
                   step="0.01"
                   value={newOpeningRupees}
                   onChange={(e) => setNewOpeningRupees(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
+                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
                 />
               </label>
             </div>
 
             <label className="block space-y-1">
-              <span className="text-base font-medium text-slate-800">
+              <span className="text-sm font-semibold text-stone-800">
                 {labels.khata.billingCycleDayLabel}
               </span>
               <input
@@ -849,7 +900,7 @@ export function KhataTab({
                 value={newCycleDay}
                 onChange={(e) => setNewCycleDay(e.target.value)}
                 placeholder="e.g. 5"
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
+                className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base text-stone-950 focus:border-emerald-700 focus:outline-none"
               />
             </label>
 
@@ -858,7 +909,7 @@ export function KhataTab({
               disabled={isSavingCustomer}
               className="min-h-[48px] w-full text-base"
             >
-              <UserPlus className="h-5 w-5" aria-hidden="true" />
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
               {isSavingCustomer ? "Saving..." : labels.khata.saveCustomer}
             </Button>
           </form>
@@ -878,14 +929,14 @@ export function KhataTab({
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           {selectedCustomer ? (
             <>
-              <div className="space-y-2 pr-6">
+              <div className="space-y-2 border-b border-stone-200 pb-4 pr-6">
                 <div className="flex flex-wrap items-center gap-2">
-                  <DialogTitle className="text-xl font-bold text-slate-900">
+                  <DialogTitle className="text-xl font-extrabold text-stone-950">
                     {selectedCustomer.displayName}
                   </DialogTitle>
                   <RiskBadge tier={selectedCustomer.riskTier} locale={locale} />
                 </div>
-                <DialogDescription className="text-base text-slate-600 tabular-nums">
+                <DialogDescription className="vk-mono-num text-sm font-semibold text-stone-600">
                   {labels.khata.statementTitle} · Balance ₹
                   {formatPaiseAsRupees(selectedCustomer.balancePaise)}
                   {selectedCustomer.oldestDueDate
@@ -898,9 +949,9 @@ export function KhataTab({
                 <Button
                   type="button"
                   onClick={() => handleOpenPaymentModal(selectedCustomer)}
-                  className="min-h-[48px] px-4 text-base"
+                  className="min-h-[44px] px-4 text-sm"
                 >
-                  <CreditCard className="h-5 w-5" aria-hidden="true" />
+                  <CreditCard className="h-4 w-4" aria-hidden="true" />
                   {labels.khata.recordPayment}
                 </Button>
 
@@ -908,18 +959,18 @@ export function KhataTab({
                   <>
                     <a
                       href={`tel:${selectedCustomer.phone}`}
-                      className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-base font-semibold text-slate-800 hover:bg-slate-50"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-50"
                     >
-                      <Phone className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+                      <Phone className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                       {labels.khata.callCustomer}
                     </a>
                     <a
                       href={`sms:${selectedCustomer.phone}?body=${encodeURIComponent(
                         buildSmsReminderBody(selectedCustomer, shopName)
                       )}`}
-                      className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-base font-semibold text-slate-800 hover:bg-slate-50"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-50"
                     >
-                      <MessageSquare className="h-5 w-5 text-amber-700" aria-hidden="true" />
+                      <MessageSquare className="h-4 w-4 text-amber-700" aria-hidden="true" />
                       {labels.khata.sendSmsReminder}
                     </a>
                   </>
@@ -927,43 +978,43 @@ export function KhataTab({
               </div>
 
               {isLoadingDetail ? (
-                <p className="mt-4 text-base text-slate-500">Loading statement...</p>
+                <p className="mt-4 text-sm text-stone-500">Loading statement...</p>
               ) : statementDetail ? (
                 <div className="mt-5 space-y-5">
                   <section className="space-y-2">
-                    <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                    <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-stone-700">
                       <BookOpen className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                       {labels.khata.ledgerHistory} ({statementDetail.entries.length})
                     </h3>
                     {statementDetail.entries.length === 0 ? (
-                      <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-base text-slate-500">
+                      <p className="rounded-xl border border-stone-200 bg-[#F7F6F2] p-4 text-sm text-stone-500">
                         No ledger entries yet.
                       </p>
                     ) : (
-                      <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+                      <div className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white">
                         {statementDetail.entries.map((entry) => (
                           <div
                             key={entry.id}
                             className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
                           >
                             <div className="space-y-0.5">
-                              <p className="text-base font-semibold text-slate-900">
+                              <p className="text-sm font-bold text-stone-950">
                                 {entry.entryType} · {entry.paymentMode}
                               </p>
-                              <p className="text-sm text-slate-500">
+                              <p className="vk-mono-num text-xs text-stone-500">
                                 {entry.entryDate}
                                 {entry.billNumber ? ` · ${entry.billNumber}` : ""}
                                 {entry.dueDate ? ` · Due ${entry.dueDate}` : ""}
                               </p>
                               {entry.note ? (
-                                <p className="text-sm text-slate-600">{entry.note}</p>
+                                <p className="text-xs text-stone-600">{entry.note}</p>
                               ) : null}
                             </div>
                             <span
-                              className={`text-base font-bold tabular-nums ${
+                              className={`vk-mono-num text-sm font-extrabold ${
                                 entry.direction === "CREDIT"
                                   ? "text-emerald-700"
-                                  : "text-amber-800"
+                                  : "text-amber-700"
                               }`}
                             >
                               {entry.direction === "CREDIT" ? "-" : "+"}₹
@@ -976,11 +1027,11 @@ export function KhataTab({
                   </section>
 
                   <section className="space-y-2">
-                    <h3 className="text-base font-bold text-slate-900">
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-stone-700">
                       {labels.khata.recentInvoices} ({statementDetail.invoices.length})
                     </h3>
                     {statementDetail.invoices.length === 0 ? (
-                      <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-base text-slate-500">
+                      <p className="rounded-xl border border-stone-200 bg-[#F7F6F2] p-4 text-sm text-stone-500">
                         No recent bills linked yet.
                       </p>
                     ) : (
@@ -988,14 +1039,14 @@ export function KhataTab({
                         {statementDetail.invoices.map((inv) => (
                           <div
                             key={inv.id}
-                            className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2"
+                            className="space-y-2 rounded-xl border border-stone-200 bg-[#FAF9F6] p-3.5"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-base font-bold text-slate-900">
+                              <span className="vk-mono-num text-sm font-bold text-stone-950">
                                 {inv.billNumber}
                               </span>
                               <div className="flex items-center gap-2">
-                                <span className="rounded-md bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-800">
+                                <span className="rounded-md bg-stone-200 px-2 py-0.5 text-[11px] font-bold text-stone-800">
                                   {inv.status}
                                 </span>
                                 {isAuthenticated && inv.status !== "VOIDED" ? (
@@ -1016,7 +1067,7 @@ export function KhataTab({
                                         }))
                                       })
                                     }
-                                    className="min-h-[48px] px-3 text-xs text-red-700 hover:bg-red-50"
+                                    className="min-h-[38px] px-3 text-xs text-red-700 hover:bg-red-50"
                                   >
                                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                                     Void / Return
@@ -1024,15 +1075,15 @@ export function KhataTab({
                                 ) : null}
                               </div>
                             </div>
-                            <div className="flex flex-wrap gap-4 text-sm text-slate-700 tabular-nums">
+                            <div className="vk-mono-num flex flex-wrap gap-4 text-xs font-medium text-stone-700">
                               <span>Total: ₹{formatPaiseAsRupees(inv.totalPaise)}</span>
                               <span>Udhaar: ₹{formatPaiseAsRupees(inv.udhaarPaise)}</span>
                               <span>Date: {inv.businessDate}</span>
                             </div>
                             {inv.items.length > 0 ? (
-                              <ul className="space-y-1 border-t border-slate-200 pt-2 text-sm text-slate-700">
+                              <ul className="space-y-1 border-t border-stone-200 pt-2 text-xs text-stone-700">
                                 {inv.items.map((it) => (
-                                  <li key={it.id} className="flex justify-between tabular-nums">
+                                  <li key={it.id} className="vk-mono-num flex justify-between">
                                     <span>
                                       {it.productNameSnapshot} ({it.qtyBase}{" "}
                                       {it.unitLabelSnapshot})
@@ -1057,10 +1108,10 @@ export function KhataTab({
       {/* Record Cash / UPI Payment Dialog */}
       <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
         <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
-          <DialogTitle className="text-xl font-bold text-slate-900">
+          <DialogTitle className="text-xl font-extrabold text-stone-950">
             {labels.khata.recordPayment}
           </DialogTitle>
-          <DialogDescription className="mt-1 text-base text-slate-600 tabular-nums">
+          <DialogDescription className="vk-mono-num mt-1 text-sm text-stone-600">
             {selectedCustomer?.displayName} · Balance ₹
             {formatPaiseAsRupees(selectedCustomer?.balancePaise ?? 0)}
           </DialogDescription>
@@ -1068,7 +1119,7 @@ export function KhataTab({
           {paymentError ? (
             <div
               role="alert"
-              className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2.5 text-base font-medium text-red-800"
+              className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-800"
             >
               {paymentError}
             </div>
@@ -1076,7 +1127,7 @@ export function KhataTab({
 
           <form onSubmit={(e) => void handleSubmitPayment(e)} className="mt-4 space-y-4">
             <label className="block space-y-1">
-              <span className="text-base font-medium text-slate-800">
+              <span className="text-sm font-semibold text-stone-800">
                 {labels.khata.cashReceivedLabel}
               </span>
               <input
@@ -1085,12 +1136,12 @@ export function KhataTab({
                 step="0.01"
                 value={payCashRupees}
                 onChange={(e) => setPayCashRupees(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
+                className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-base font-medium text-slate-800">
+              <span className="text-sm font-semibold text-stone-800">
                 {labels.khata.upiReceivedLabel}
               </span>
               <input
@@ -1099,20 +1150,20 @@ export function KhataTab({
                 step="0.01"
                 value={payUpiRupees}
                 onChange={(e) => setPayUpiRupees(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
+                className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
               />
             </label>
 
             {paymentQrUrl ? (
-              <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+              <div className="flex flex-col items-center gap-2 rounded-xl border border-stone-200 bg-[#F7F6F2] p-3.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-700">
                   <QrCode className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                   <span>Scan UPI QR to Pay</span>
                 </div>
                 <img
                   src={paymentQrUrl}
                   alt="Khata Payment UPI QR"
-                  className="h-40 w-40 rounded-lg border border-slate-200 bg-white"
+                  className="h-40 w-40 rounded-lg border border-stone-200 bg-white p-1"
                 />
               </div>
             ) : null}
@@ -1122,7 +1173,7 @@ export function KhataTab({
               disabled={isSavingPayment}
               className="min-h-[48px] w-full text-base"
             >
-              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               {isSavingPayment ? "Saving..." : labels.khata.submitPayment}
             </Button>
           </form>

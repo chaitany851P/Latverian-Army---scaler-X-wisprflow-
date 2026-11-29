@@ -198,29 +198,29 @@ export function ExpenseConfirmCard({
     };
 
     return (
-      <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 space-y-3">
+      <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/75 p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Wallet className="h-5 w-5 text-amber-800" aria-hidden="true" />
-            <h3 className="text-base font-bold text-slate-900">
+            <Wallet className="h-4 w-4 text-amber-800" aria-hidden="true" />
+            <h3 className="text-sm font-bold text-stone-950">
               {labels.counter.expenseCardTitle}
             </h3>
           </div>
-          <span className="rounded-full bg-amber-200 px-2.5 py-0.5 text-xs font-bold text-amber-900">
+          <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-950">
             GALLA
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {(["CASH_EXPENSE", "OWNER_DRAW"] as const).map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className={`min-h-[48px] rounded-xl border px-3.5 text-sm font-semibold ${
+              className={`min-h-[40px] cursor-pointer rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.985] ${
                 category === cat
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-300 bg-white text-slate-800"
+                  ? "border-stone-900 bg-stone-900 text-white"
+                  : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"
               }`}
             >
               {cat === "CASH_EXPENSE" ? "Shop Expense" : "Owner Draw"}
@@ -231,10 +231,10 @@ export function ExpenseConfirmCard({
               key={mode}
               type="button"
               onClick={() => setPaymentMode(mode)}
-              className={`min-h-[48px] rounded-xl border px-3.5 text-sm font-semibold ${
+              className={`min-h-[40px] cursor-pointer rounded-xl border px-3 text-xs font-semibold transition-all active:scale-[0.985] ${
                 paymentMode === mode
                   ? "border-emerald-700 bg-emerald-700 text-white"
-                  : "border-slate-300 bg-white text-slate-800"
+                  : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"
               }`}
             >
               {mode}
@@ -242,32 +242,32 @@ export function ExpenseConfirmCard({
           ))}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <label className="block space-y-1">
-            <span className="text-sm font-medium text-slate-700">Amount (₹)</span>
+            <span className="text-xs font-semibold text-stone-700">Amount (₹)</span>
             <input
               type="number"
               min={0.01}
               step="0.01"
               value={amountRupees}
               onChange={(e) => setAmountRupees(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
+              className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
             />
           </label>
           <label className="block space-y-1 sm:col-span-2">
-            <span className="text-sm font-medium text-slate-700">Description</span>
+            <span className="text-xs font-semibold text-stone-700">Description</span>
             <input
               type="text"
               maxLength={240}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+              className="min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
             />
           </label>
         </div>
 
         {errorMsg ? (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
             {errorMsg}
           </p>
         ) : null}
@@ -276,9 +276,9 @@ export function ExpenseConfirmCard({
           type="button"
           disabled={isSaving}
           onClick={() => void handleConfirmExpense()}
-          className="min-h-[48px] px-5 text-base"
+          className="min-h-[46px] w-full px-5 text-sm font-bold"
         >
-          <Receipt className="h-5 w-5" aria-hidden="true" />
+          <Receipt className="h-4 w-4" aria-hidden="true" />
           {isSaving ? "Saving..." : labels.counter.confirmExpenseBtn}
         </Button>
       </div>
@@ -364,46 +364,46 @@ export function ExpenseConfirmCard({
   };
 
   return (
-    <div className="w-full rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 space-y-3">
+    <div className="w-full space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <PackagePlus className="h-5 w-5 text-emerald-800" aria-hidden="true" />
-          <h3 className="text-base font-bold text-slate-900">
+          <PackagePlus className="h-4 w-4 text-emerald-800" aria-hidden="true" />
+          <h3 className="text-sm font-bold text-stone-950">
             {labels.counter.purchaseCardTitle}
           </h3>
         </div>
-        <span className="rounded-full bg-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-900">
+        <span className="rounded-full bg-emerald-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-950">
           RESTOCK
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <label className="block space-y-1">
-          <span className="text-sm font-medium text-slate-700">Supplier Name (Optional)</span>
+          <span className="text-xs font-semibold text-stone-700">Supplier Name (Optional)</span>
           <input
             type="text"
             maxLength={120}
             value={supplierName}
             onChange={(e) => setSupplierName(e.target.value)}
             placeholder="e.g. Patel Wholesale"
-            className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+            className="min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
           />
         </label>
         {draft.items.length === 0 ? (
           <label className="block space-y-1">
-            <span className="text-sm font-medium text-slate-700">Purchase Cost (₹)</span>
+            <span className="text-xs font-semibold text-stone-700">Purchase Cost (₹)</span>
             <input
               type="number"
               min={0.01}
               step="0.01"
               value={amountRupees}
               onChange={(e) => setAmountRupees(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
+              className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
             />
           </label>
         ) : (
-          <div className="flex flex-col justify-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 tabular-nums">
-            <span className="font-semibold text-slate-900">
+          <div className="vk-mono-num flex flex-col justify-center rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-700">
+            <span className="font-bold text-stone-950">
               {draft.items.length} SKU(s) matched
             </span>
             <span>Total Cost: ₹{formatPaiseAsRupees(parsed.subtotalPaise)}</span>
@@ -412,7 +412,7 @@ export function ExpenseConfirmCard({
       </div>
 
       {errorMsg ? (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
           {errorMsg}
         </p>
       ) : null}
@@ -421,9 +421,9 @@ export function ExpenseConfirmCard({
         type="button"
         disabled={isSaving}
         onClick={() => void handleConfirmPurchase()}
-        className="min-h-[48px] px-5 text-base"
+        className="min-h-[46px] w-full px-5 text-sm font-bold"
       >
-        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
         {isSaving ? "Saving..." : labels.counter.confirmPurchaseBtn}
       </Button>
     </div>

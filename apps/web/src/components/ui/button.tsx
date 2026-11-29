@@ -3,14 +3,20 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "../../lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-[transform,background-color,border-color,box-shadow] duration-150 ease-out active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F6F2] disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
-        default: "bg-emerald-600 text-white hover:bg-emerald-700",
-        secondary: "bg-slate-100 text-slate-900 hover:bg-slate-200",
-        outline: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50",
-        destructive: "bg-red-600 text-white hover:bg-red-700"
+        default:
+          "bg-emerald-700 text-white shadow-[0_1px_2px_rgba(4,120,87,0.3),inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-emerald-800",
+        ink:
+          "bg-stone-900 text-white shadow-xs hover:bg-stone-800",
+        secondary:
+          "border border-stone-200 bg-stone-100 text-stone-900 hover:bg-stone-200/80",
+        outline:
+          "border border-stone-300 bg-white text-stone-800 shadow-[0_1px_0_rgba(28,25,23,0.04)] hover:border-stone-400 hover:bg-stone-50",
+        destructive:
+          "bg-red-600 text-white shadow-xs hover:bg-red-700"
       },
       size: {
         default: "h-11 px-4 py-2",
