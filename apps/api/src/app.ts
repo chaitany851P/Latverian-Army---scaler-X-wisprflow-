@@ -5,6 +5,15 @@ import scalarApiReference from "@scalar/fastify-api-reference";
 import { createDb } from "@voicekhata/db";
 import { HealthResponseSchema } from "@voicekhata/shared";
 import Fastify from "fastify";
+import { registerAuthRoutes } from "./modules/auth/auth.routes.js";
+import { registerCopilotRoutes } from "./modules/copilot/copilot.routes.js";
+import { registerExpensesRoutes } from "./modules/expenses/expenses.routes.js";
+import { registerInventoryRoutes } from "./modules/inventory/inventory.routes.js";
+import { registerKhataRoutes } from "./modules/khata/khata.routes.js";
+import { registerQueryRoutes } from "./modules/query/query.routes.js";
+import { registerShopsRoutes } from "./modules/shops/shops.routes.js";
+import { registerTransactionsRoutes } from "./modules/transactions/transactions.routes.js";
+import { registerVoidRoutes } from "./modules/transactions/void.routes.js";
 import { createGeminiClient } from "./modules/voice/gemini-client.js";
 import { registerVoiceRoutes } from "./modules/voice/voice.routes.js";
 
@@ -110,6 +119,42 @@ export async function buildApp(options: BuildAppOptions = {}) {
   // Voice module plugin (teammate non-voice modules register cleanly alongside this)
   await app.register(async (instance) => {
     await registerVoiceRoutes(instance, { dbHandle, geminiClient });
+  });
+
+  await app.register(async (instance) => {
+    await registerAuthRoutes(instance, { dbHandle });
+  });
+
+  await app.register(async (instance) => {
+    await registerShopsRoutes(instance, { dbHandle });
+  });
+
+  await app.register(async (instance) => {
+    await registerTransactionsRoutes(instance, { dbHandle });
+  });
+
+  await app.register(async (instance) => {
+    await registerVoidRoutes(instance, { dbHandle });
+  });
+
+  await app.register(async (instance) => {
+    await registerKhataRoutes(instance, { dbHandle });
+  });
+
+  await app.register(async (instance) => {
+    await registerExpensesRoutes(instance, { dbHandle });
+  });
+
+  await app.register(async (instance) => {
+    await registerInventoryRoutes(instance, { dbHandle });
+  });
+
+  await app.register(async (instance) => {
+    await registerCopilotRoutes(instance, { dbHandle });
+  });
+
+  await app.register(async (instance) => {
+    await registerQueryRoutes(instance, { dbHandle });
   });
 
   return app;

@@ -93,7 +93,7 @@ export async function retrieveShopVoiceCandidates(
         COUNT(*) FILTER (
           WHERE l.entry_type = 'SALE_DEBIT'
             AND l.due_date IS NOT NULL
-            AND l.due_date < CURRENT_DATE
+            AND l.due_date < (NOW() AT TIME ZONE COALESCE(s.timezone, 'Asia/Kolkata'))::date
             AND NOT EXISTS (
               SELECT 1 FROM ledger_entries rv
               WHERE rv.shop_id = l.shop_id AND rv.reversed_entry_id = l.id
@@ -101,6 +101,7 @@ export async function retrieveShopVoiceCandidates(
         )::int AS overdue_count,
         COALESCE(array_agg(DISTINCT ca.alias_normalized) FILTER (WHERE ca.alias_normalized IS NOT NULL), '{}') AS aliases
       FROM customers c
+      JOIN shops s ON s.id = c.shop_id
       LEFT JOIN customer_aliases ca
         ON ca.shop_id = c.shop_id AND ca.customer_id = c.id
       LEFT JOIN ledger_entries l
@@ -136,9 +137,9 @@ export async function retrieveShopVoiceCandidates(
       const balance = Math.max(0, Number(row.balance_paise));
       const limit = Number(row.credit_limit_paise);
       const riskTier: SeedCustomer["riskTier"] =
-        row.overdue_count > 0 || (limit > 0 && balance > limit)
+        balance > 0 && (row.overdue_count > 0 || (limit > 0 && balance > limit))
           ? "RED"
-          : limit > 0 && balance >= Math.round(limit * 0.75)
+          : balance > 0 && limit > 0 && balance >= Math.round(limit * 0.75)
             ? "AMBER"
             : "GREEN";
       return {

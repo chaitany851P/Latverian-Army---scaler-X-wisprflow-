@@ -1,4 +1,4 @@
-﻿-- 1. Append-only enforcement on ledger_entries and stock_movements
+-- 1. Append-only enforcement on ledger_entries and stock_movements
 CREATE OR REPLACE FUNCTION public.prevent_append_only_mutation()
 RETURNS trigger
 LANGUAGE plpgsql

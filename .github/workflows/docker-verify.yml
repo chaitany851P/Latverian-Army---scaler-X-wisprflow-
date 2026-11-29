@@ -43,7 +43,8 @@ jobs:
 
       - name: Verify non-root container user and image sizes
         run: |
-          docker images voicekhata-api:local voicekhata-web:local
+          docker images voicekhata-api:local
+          docker images voicekhata-web:local
           api_user=$(docker run --rm --entrypoint id voicekhata-api:local -un)
           web_user=$(docker run --rm --entrypoint id voicekhata-web:local -un)
           test "$api_user" = "node"

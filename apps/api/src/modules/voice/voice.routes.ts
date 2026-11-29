@@ -15,18 +15,22 @@ import type { FastifyInstance } from "fastify";
 import { getCatalogForPreset, SandboxParseRequestSchema, StorePresetSchema, VoiceParseRequestSchema } from "@voicekhata/shared";
 import { retrieveShopVoiceCandidates } from "./candidate-retriever.js";
 import { extractVoiceDraftWithGemini } from "./gemini-extractor.js";
+import { transcribeAudioWithLocalWhisper } from "./local-asr-client.js";
 import { transcribeAudioWithSarvam, VoiceAsrError } from "./sarvam-client.js";
+import { verifyAuthToken } from "../../lib/auth.js";
 
 export interface VoiceRoutesDeps {
   dbHandle: DbHandle | null;
   geminiClient: GoogleGenAI | null;
   geminiExtractor?: typeof extractVoiceDraftWithGemini;
   sarvamTranscriber?: typeof transcribeAudioWithSarvam;
+  localAsrTranscriber?: typeof transcribeAudioWithLocalWhisper;
 }
 
 export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoutesDeps): Promise<void> {
   const runGemini = deps.geminiExtractor ?? extractVoiceDraftWithGemini;
   const runSarvam = deps.sarvamTranscriber ?? transcribeAudioWithSarvam;
+  const runLocalAsr = deps.localAsrTranscriber ?? transcribeAudioWithLocalWhisper;
 
   app.get(
     "/api/v1/catalog/presets",
@@ -138,16 +142,38 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
       const payload = parsed.data;
       let transcriptText = payload.transcript?.trim() ?? "";
 
-      // Step 1: Transcribe audio via Sarvam when transcript isn't already supplied
+      // Step 1: Transcribe audio via local SYSTRAN/faster-whisper or Sarvam ASR
       if (!transcriptText && payload.audioBase64) {
+        const providerPref = (process.env["VOICE_ASR_PROVIDER"] ?? "auto").toLowerCase();
+        const asrInput = {
+          audioBase64: payload.audioBase64,
+          mimeType: payload.mimeType,
+          languageCode: payload.languageCode,
+          ...(payload.durationMs !== undefined ? { durationMs: payload.durationMs } : {})
+        };
         try {
-          const asr = await runSarvam({
-            audioBase64: payload.audioBase64,
-            mimeType: payload.mimeType,
-            languageCode: payload.languageCode,
-            ...(payload.durationMs !== undefined ? { durationMs: payload.durationMs } : {})
-          });
-          transcriptText = asr.transcript;
+          if (providerPref === "sarvam" || (deps.sarvamTranscriber && !deps.localAsrTranscriber)) {
+            const asr = await runSarvam(asrInput);
+            transcriptText = asr.transcript;
+          } else if (providerPref === "local") {
+            const asr = await runLocalAsr(asrInput);
+            transcriptText = asr.transcript;
+          } else {
+            // auto: try local faster-whisper sidecar if configured/reachable, else Sarvam on unconfigured/upstream errors
+            try {
+              const asr = await runLocalAsr(asrInput);
+              transcriptText = asr.transcript;
+            } catch (localErr) {
+              if (
+                localErr instanceof VoiceAsrError &&
+                (localErr.code === "AUDIO_TOO_SHORT" || localErr.code === "ASR_EMPTY")
+              ) {
+                throw localErr;
+              }
+              const asr = await runSarvam(asrInput);
+              transcriptText = asr.transcript;
+            }
+          }
         } catch (err) {
           if (err instanceof VoiceAsrError) {
             return reply.status(err.statusCode).send({ error: err.message, code: err.code });
@@ -164,10 +190,25 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
         });
       }
 
-      // Step 2: Retrieve shop candidates from PostgreSQL pg_trgm when shopId + DB are available
+      // Step 2: Enforce shop Bearer auth before retrieving private PostgreSQL shop candidates
       let effectiveCatalog: SeedSku[] | undefined = payload.catalog;
       let effectiveCustomers: SeedCustomer[] | undefined = payload.customers;
       if (!effectiveCatalog && payload.shopId && deps.dbHandle) {
+        const authHeader = request.headers.authorization;
+        const match = typeof authHeader === "string" ? /^Bearer\s+(.+)$/i.exec(authHeader.trim()) : null;
+        const tokenClaims = match?.[1] ? verifyAuthToken(match[1].trim()) : null;
+        if (!tokenClaims) {
+          return reply.status(401).send({
+            error: "Authentication required when querying shop-scoped voice candidates",
+            code: "UNAUTHORIZED"
+          });
+        }
+        if (tokenClaims.shopId !== payload.shopId) {
+          return reply.status(403).send({
+            error: "Forbidden: token shopId does not match request shopId",
+            code: "FORBIDDEN"
+          });
+        }
         try {
           const retrieved = await retrieveShopVoiceCandidates(
             deps.dbHandle,

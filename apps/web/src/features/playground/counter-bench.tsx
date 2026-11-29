@@ -172,6 +172,12 @@ export function CounterBench(props: CounterBenchProps = {}) {
   }, [workspaceStorageKey]);
 
   useEffect(() => {
+    if (shopContext?.preset) {
+      setPreset(shopContext.preset);
+    }
+  }, [shopContext?.preset]);
+
+  useEffect(() => {
     if (!hasLoadedHoldWorkspaceRef.current) return;
     void offlineCounterDb.holdCarts
       .put({
@@ -237,6 +243,15 @@ export function CounterBench(props: CounterBenchProps = {}) {
       }
 
       if (data.draft.voiceAction === "CONFIRM_DRAFT") {
+        if (
+          data.draft.intent === "EXPENSE" ||
+          data.draft.intent === "PURCHASE" ||
+          data.draft.intent === "QUERY" ||
+          (data.draft.intent === "CORRECTION" && data.draft.underlyingIntent === "PURCHASE")
+        ) {
+          setSpeechStatus("Use the inline confirmation card below to confirm this non-sale action.");
+          return;
+        }
         if (data.draft.ambiguousFields.length > 0 && activeCartRef.current.selectedCustomer === null) {
           setSpeechStatus("Select an unambiguous item or customer chip before confirming.");
           return;
@@ -571,6 +586,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
 
     const record: OfflinePendingDraft = {
       idempotencyKey: crypto.randomUUID(),
+      ...(shopContext?.shopId ? { shopId: shopContext.shopId } : {}),
       rawTranscript: billOverride?.rawTranscript ?? activeCart.transcript,
       createdAt: billOverride?.issuedAtIso ?? new Date().toISOString(),
       synced: 0,
@@ -1444,8 +1460,12 @@ export function CounterBench(props: CounterBenchProps = {}) {
         {...(!previewIsFromOffline && props.onCommitBill
           ? {
               onCommitAndSave: async (bill) => {
-                await props.onCommitBill?.(bill, bridge);
-                setPreviewBill(null);
+                try {
+                  await props.onCommitBill?.(bill, bridge);
+                  setPreviewBill(null);
+                } catch {
+                  // Keep dialog open so the operator sees the validation/network error
+                }
               }
             }
           : {})}

@@ -350,4 +350,94 @@ describe("API health, OpenAPI playground, and voice sandbox endpoints", () => {
       await mockApp.close();
     }
   });
+
+  it("POST /api/v1/voice/parse uses local faster-whisper sidecar in auto mode and short-circuits ASR_EMPTY", async () => {
+    const mockApp = Fastify();
+    let sarvamCalls = 0;
+    const prevProvider = process.env["VOICE_ASR_PROVIDER"];
+    process.env["VOICE_ASR_PROVIDER"] = "auto";
+
+    await registerVoiceRoutes(mockApp, {
+      dbHandle: {} as never,
+      geminiClient: null,
+      sarvamTranscriber: async () => {
+        sarvamCalls += 1;
+        return { transcript: "fallback", languageCode: "hi-IN", provider: "sarvam" };
+      },
+      localAsrTranscriber: async ({ audioBase64 }) => {
+        if (audioBase64.startsWith("EMPTY")) {
+          const { VoiceAsrError } = await import("./modules/voice/sarvam-client.js");
+          throw new VoiceAsrError("ASR_EMPTY", "Clear speech not detected in audio clip.", 400);
+        }
+        return {
+          transcript: "500 gram chawal",
+          languageCode: "hi",
+          provider: "local-faster-whisper"
+        };
+      }
+    });
+
+    try {
+      const okLocal = await mockApp.inject({
+        method: "POST",
+        url: "/api/v1/voice/parse",
+        payload: {
+          audioBase64: Buffer.alloc(320, 2).toString("base64"),
+          mimeType: "audio/webm",
+          durationMs: 1100
+        }
+      });
+      expect(okLocal.statusCode).toBe(200);
+      expect((okLocal.json() as { subtotalPaise: number }).subtotalPaise).toBe(4500);
+      expect(sarvamCalls).toBe(0);
+
+      // Verify ASR_EMPTY short-circuits without falling through to Sarvam
+      const emptyLocal = await mockApp.inject({
+        method: "POST",
+        url: "/api/v1/voice/parse",
+        payload: {
+          audioBase64: "EMPTY" + Buffer.alloc(320, 1).toString("base64"),
+          mimeType: "audio/webm",
+          durationMs: 1100
+        }
+      });
+      expect(emptyLocal.statusCode).toBe(400);
+      expect((emptyLocal.json() as { code: string }).code).toBe("ASR_EMPTY");
+      expect(sarvamCalls).toBe(0);
+
+      // Verify shopId without Authorization header is rejected (401)
+      const unauthShop = await mockApp.inject({
+        method: "POST",
+        url: "/api/v1/voice/parse",
+        payload: {
+          transcript: "500 gram chawal",
+          shopId: "11111111-1111-4111-8111-111111111111"
+        }
+      });
+      expect(unauthShop.statusCode).toBe(401);
+      expect((unauthShop.json() as { code: string }).code).toBe("UNAUTHORIZED");
+    } finally {
+      await mockApp.close();
+      if (prevProvider === undefined) {
+        delete process.env["VOICE_ASR_PROVIDER"];
+      } else {
+        process.env["VOICE_ASR_PROVIDER"] = prevProvider;
+      }
+    }
+  });
+
+  it("blocks unauthenticated tenant access on protected shop, khata, inventory, query, and copilot endpoints", async () => {
+    const app = await appPromise;
+    for (const req of [
+      { method: "GET" as const, url: "/api/v1/shops" },
+      { method: "GET" as const, url: "/api/v1/bootstrap" },
+      { method: "GET" as const, url: "/api/v1/khata" },
+      { method: "GET" as const, url: "/api/v1/inventory" },
+      { method: "GET" as const, url: "/api/v1/expenses" },
+      { method: "GET" as const, url: "/api/v1/copilot/daily" }
+    ]) {
+      const res = await app.inject({ method: req.method, url: req.url });
+      expect([401, 503]).toContain(res.statusCode);
+    }
+  });
 });
