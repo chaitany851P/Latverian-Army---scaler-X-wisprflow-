@@ -85,50 +85,54 @@ export function BillPreviewDialog({
 
   return (
     <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-        <DialogTitle className="text-lg font-bold text-slate-900">
-          Retail Bill · {bill.billNumber}
-        </DialogTitle>
-        <DialogDescription className="text-xs text-slate-500">
-          {bill.issuedAtLabel} · Preset: {bill.preset.toUpperCase()}
-        </DialogDescription>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-hidden p-0">
+        <div className="bg-stone-950 px-6 py-4 text-white">
+          <DialogTitle className="vk-mono-num text-base font-bold">
+            Retail Bill · {bill.billNumber}
+          </DialogTitle>
+          <DialogDescription className="mt-0.5 text-xs text-stone-300">
+            {bill.issuedAtLabel} · Preset: {bill.preset.toUpperCase()}
+          </DialogDescription>
+        </div>
 
-        <div className="mt-4 space-y-4 text-sm">
-          <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
-            <span className="text-xs text-slate-500">Customer</span>
-            <span className="font-semibold text-slate-900">{bill.customerName}</span>
+        <div className="max-h-[calc(90vh-5rem)] space-y-4 overflow-y-auto p-6 text-sm">
+          <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-[#F7F6F2] px-3.5 py-2.5">
+            <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Customer
+            </span>
+            <span className="font-bold text-stone-950">{bill.customerName}</span>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-slate-200">
+          <div className="overflow-hidden rounded-xl border border-stone-200">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 text-slate-600">
+              <thead className="bg-[#FAF9F6] text-[11px] font-bold uppercase tracking-wider text-stone-500">
                 <tr>
-                  <th className="px-3 py-2">Item</th>
-                  <th className="px-3 py-2">Qty</th>
-                  <th className="px-3 py-2 text-right">Rate</th>
-                  <th className="px-3 py-2 text-right">Amount</th>
+                  <th className="px-3 py-2.5">Item</th>
+                  <th className="px-3 py-2.5">Qty</th>
+                  <th className="px-3 py-2.5 text-right">Rate</th>
+                  <th className="px-3 py-2.5 text-right">Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-stone-100">
                 {bill.items.length > 0 ? (
                   bill.items.map((item) => (
                     <tr key={`${item.skuId}-${item.quantityBase}`}>
-                      <td className="px-3 py-2 font-medium text-slate-900">{item.canonicalName}</td>
-                      <td className="px-3 py-2 text-slate-600">
+                      <td className="px-3 py-2 font-semibold text-stone-950">{item.canonicalName}</td>
+                      <td className="vk-mono-num px-3 py-2 text-stone-600">
                         {item.quantityBase}{" "}
                         {item.unitLabel === "kg" || item.unitLabel === "g" ? "g" : item.unitLabel}
                       </td>
-                      <td className="px-3 py-2 text-right text-slate-600">
+                      <td className="vk-mono-num px-3 py-2 text-right text-stone-600">
                         ₹{formatPaiseAsRupees(item.unitPricePaise)}
                       </td>
-                      <td className="px-3 py-2 text-right font-semibold text-slate-900">
+                      <td className="vk-mono-num px-3 py-2 text-right font-bold text-stone-950">
                         ₹{formatPaiseAsRupees(item.lineTotalPaise)}
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={4} className="px-3 py-3 text-slate-600">
+                    <td colSpan={4} className="px-3 py-3 text-stone-600">
                       {bill.englishSummary}
                     </td>
                   </tr>
@@ -137,30 +141,33 @@ export function BillPreviewDialog({
             </table>
           </div>
 
-          <div className="space-y-1.5 rounded-xl bg-slate-50 p-3 text-xs">
+          <div className="vk-mono-num space-y-1.5 rounded-xl border border-stone-200 bg-[#F7F6F2] p-3.5 text-xs">
             <div className="flex justify-between">
-              <span className="text-slate-600">Current Bill (MRP Incl.)</span>
-              <span className="font-semibold text-slate-900">
+              <span className="text-stone-600">Current Bill (MRP Incl.)</span>
+              <span className="font-semibold text-stone-950">
                 ₹{formatPaiseAsRupees(bill.currentBillPaise)}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">Included GST</span>
-              <span className="text-slate-600">₹{formatPaiseAsRupees(bill.taxPaise)}</span>
+              <span className="text-stone-500">Included GST</span>
+              <span className="text-stone-600">₹{formatPaiseAsRupees(bill.taxPaise)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-600">Previous Udhaar Balance</span>
-              <span className="font-medium text-slate-800">
+              <span className="text-stone-600">Previous Udhaar Balance</span>
+              <span className="font-medium text-stone-800">
                 ₹{formatPaiseAsRupees(bill.previousBalancePaise)}
               </span>
             </div>
-            <div className="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold">
+            <div className="flex justify-between border-t border-stone-200 pt-2 text-sm font-extrabold text-stone-950">
               <span>Total Payable</span>
               <span>₹{formatPaiseAsRupees(bill.totalPayablePaise)}</span>
             </div>
             <div className="flex justify-between text-emerald-700">
-              <span>Paid Now (Cash ₹{formatPaiseAsRupees(bill.cashPaidPaise)} + UPI ₹{formatPaiseAsRupees(bill.upiPaidPaise)})</span>
-              <span className="font-semibold">₹{formatPaiseAsRupees(bill.paidNowPaise)}</span>
+              <span>
+                Paid Now (Cash ₹{formatPaiseAsRupees(bill.cashPaidPaise)} + UPI ₹
+                {formatPaiseAsRupees(bill.upiPaidPaise)})
+              </span>
+              <span className="font-bold">₹{formatPaiseAsRupees(bill.paidNowPaise)}</span>
             </div>
             <div className="flex justify-between font-bold text-amber-700">
               <span>
@@ -169,7 +176,7 @@ export function BillPreviewDialog({
               <span>₹{formatPaiseAsRupees(bill.netRemainingPaise)}</span>
             </div>
             {bill.changeReturnPaise > 0 ? (
-              <div className="flex justify-between font-semibold text-emerald-700">
+              <div className="flex justify-between font-bold text-emerald-700">
                 <span>Change / Advance Credit</span>
                 <span>₹{formatPaiseAsRupees(bill.changeReturnPaise)}</span>
               </div>
@@ -177,9 +184,9 @@ export function BillPreviewDialog({
           </div>
 
           {qrUrl ? (
-            <div className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 p-3">
+            <div className="flex flex-col items-center gap-1.5 rounded-xl border border-stone-200 bg-white p-3.5">
               <img src={qrUrl} alt="Bill UPI QR" className="h-36 w-36 rounded-lg" />
-              <span className="text-xs text-slate-500">Scan to pay via UPI</span>
+              <span className="text-xs font-medium text-stone-500">Scan to pay via UPI</span>
             </div>
           ) : null}
 
@@ -212,6 +219,7 @@ export function BillPreviewDialog({
             {onSaveOffline ? (
               <Button
                 type="button"
+                variant="secondary"
                 size="sm"
                 onClick={() => void onSaveOffline(bill)}
               >

@@ -1,1 +1,69 @@
 @import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    opacity: 0.65;
+  }
+}
+
+.vk-mono-num {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.vk-thermal-edge {
+  background-image: radial-gradient(circle at 6px 0, transparent 4px, #ffffff 4.5px);
+  background-size: 12px 6px;
+  background-repeat: repeat-x;
+}
+
+@keyframes vk-eq-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes vk-ring-ripple {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+.vk-ring-ripple {
+  animation: vk-ring-ripple 1.45s cubic-bezier(0.2, 0, 0, 1) infinite;
+}
+
+.vk-eq-bar-idle {
+  animation: vk-eq-pulse 2.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vk-ring-ripple,
+  .vk-eq-bar-idle {
+    animation: none !important;
+  }
+}

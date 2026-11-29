@@ -823,33 +823,49 @@ export function CounterBench(props: CounterBenchProps = {}) {
       (parsed.draft.ambiguousFields.includes("customerId") && resolvedCustomer === null));
   const presetCatalog = getCatalogForPreset(preset);
 
+  const eqHeights = [28, 52, 74, 42, 88, 64, 96, 54, 80, 44, 62, 34];
+
   if (!isHydrated) {
     return (
-      <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8" suppressHydrationWarning>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("title")}</h1>
-        <p className="text-sm text-slate-600">{localeCfg.ui.subtitle}</p>
+      <main
+        className={
+          mode === "embedded"
+            ? "mx-auto flex w-full flex-col gap-5 px-4 py-6 sm:px-6"
+            : "mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6"
+        }
+        suppressHydrationWarning
+      >
+        <h1 className="text-2xl font-extrabold tracking-tight text-stone-950">{t("title")}</h1>
+        <p className="text-sm text-stone-600">{localeCfg.ui.subtitle}</p>
       </main>
     );
   }
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8" suppressHydrationWarning>
+    <main
+      className={
+        mode === "embedded"
+          ? "mx-auto flex w-full flex-col gap-5 px-4 py-5 sm:px-6"
+          : "mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6"
+      }
+      suppressHydrationWarning
+    >
       {mode === "standalone" ? (
-        <header className="flex flex-wrap items-start justify-between gap-4">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200 pb-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("title")}</h1>
-            <p className="text-sm text-slate-600">{localeCfg.ui.subtitle}</p>
+            <h1 className="text-3xl font-extrabold tracking-tight text-stone-950">{t("title")}</h1>
+            <p className="mt-0.5 text-sm text-stone-600">{localeCfg.ui.subtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 h-10">
-              <Languages className="h-4 w-4 text-slate-600" />
+            <div className="flex h-10 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-2.5">
+              <Languages className="h-4 w-4 text-stone-500" />
               <select
                 aria-label="App and voice language"
                 value={locale}
                 onChange={(e) => {
                   handleSelectLocale(e.target.value as AppLocale);
                 }}
-                className="bg-transparent text-sm font-medium focus:outline-none"
+                className="bg-transparent text-sm font-semibold focus:outline-none"
               >
                 {SUPPORTED_LOCALES.map((loc) => (
                   <option key={loc.code} value={loc.code}>
@@ -868,7 +884,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                   void runParse(activeCart.transcript, nextPreset);
                 }
               }}
-              className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium"
+              className="h-10 rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold"
             >
               {StorePresetSchema.options.map((p) => (
                 <option key={p} value={p}>
@@ -880,7 +896,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
               href={`${API_URL}/reference/`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 hover:bg-stone-50"
             >
               Scalar API Docs <ExternalLink className="h-3.5 w-3.5" />
             </a>
@@ -888,7 +904,11 @@ export function CounterBench(props: CounterBenchProps = {}) {
         </header>
       ) : null}
 
-      <Tabs value={mode === "embedded" ? "counter" : activeTab} onValueChange={(v) => setActiveTab(v as "counter" | "offline" | "catalog")} className="w-full">
+      <Tabs
+        value={mode === "embedded" ? "counter" : activeTab}
+        onValueChange={(v) => setActiveTab(v as "counter" | "offline" | "catalog")}
+        className="w-full"
+      >
         {mode === "standalone" ? (
           <TabsList>
             <TabsTrigger value="counter">{localeCfg.ui.counterTab}</TabsTrigger>
@@ -899,394 +919,594 @@ export function CounterBench(props: CounterBenchProps = {}) {
           </TabsList>
         ) : null}
 
-        <TabsContent value="counter" className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {carts.map((cart) => (
-              <button
-                key={cart.id}
-                type="button"
-                onClick={() => setActiveCartId(cart.id)}
-                className={`rounded-xl px-3 py-1.5 text-sm font-medium transition-colors ${
-                  cart.id === activeCartId
-                    ? "bg-slate-900 text-white"
-                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {cart.label}
-              </button>
-            ))}
-            <Button variant="outline" size="sm" onClick={handleHoldNewCart}>
-              <Plus className="h-4 w-4" /> {localeCfg.ui.holdCartBtn}
-            </Button>
-          </div>
-
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  size="lg"
-                  variant={isListening ? "destructive" : "default"}
-                  onClick={() => void toggleMic()}
-                >
-                  {isListening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-                  {isListening ? localeCfg.ui.stopBtn : localeCfg.ui.speakBtn}
-                </Button>
-                <span className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
-                  Mic: {localeCfg.speechLang}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <span>Noise / RMS</span>
-                <div className="h-2.5 w-24 overflow-hidden rounded-full bg-slate-200">
-                  <div
-                    className="h-full bg-emerald-500 transition-all"
-                    style={{ width: `${micLevel}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {speechStatus ? (
-              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">{speechStatus}</p>
-            ) : null}
-
-            <textarea
-              rows={2}
-              value={activeCart.transcript}
-              onChange={(e) =>
-                updateActiveCart((prev) => ({ ...prev, transcript: e.target.value }))
-              }
-              placeholder={localeCfg.ui.placeholder}
-              className="w-full rounded-xl border border-slate-300 p-3 text-base focus:border-emerald-600 focus:outline-none"
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => void runParse(localeCfg.sampleUtterance, preset)}
-                  className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-                >
-                  Test {localeCfg.code.toUpperCase()} Sample
-                </button>
-                {SAMPLE_UTTERANCES.map((sample, idx) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    onClick={() => void runParse(sample, preset)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100"
-                  >
-                    Sample {idx + 1}
-                  </button>
-                ))}
-              </div>
-              <Button
-                type="button"
-                disabled={isParsing}
-                onClick={() => void runParse(activeCart.transcript, preset)}
-              >
-                {isParsing ? "Parsing..." : localeCfg.ui.parseBtn}
-              </Button>
-            </div>
-          </section>
-
-          {props.slots?.quickTapCatalog?.(bridge)}
-
-          {parsed ? (
-            <section
-              className={`rounded-2xl border-2 bg-white p-5 shadow-xs space-y-4 ${
-                resolvedCustomer?.riskTier === "RED"
-                  ? "border-red-400"
-                  : hasAmbiguity
-                    ? "border-amber-400"
-                    : "border-emerald-500"
-              }`}
-            >
+        <TabsContent value="counter" className={mode === "embedded" ? "mt-0" : "mt-4"}>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+            {/* LEFT PANE: Hold Carts + Signature Voice Command Stage + Quick-Tap Shelf */}
+            <div className="space-y-5 lg:col-span-7">
+              {/* Multi-cart hold rail */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  {hasAmbiguity ? (
-                    <AlertTriangle className="h-5 w-5 text-amber-600" />
-                  ) : (
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                  )}
-                  <span className="font-semibold text-slate-900">
-                    Draft Card · Intent: {parsed.draft.intent}
-                  </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {carts.map((cart) => {
+                    const isActive = cart.id === activeCartId;
+                    const itemCount = cart.parsed?.draft.items.length ?? 0;
+                    return (
+                      <button
+                        key={cart.id}
+                        type="button"
+                        onClick={() => setActiveCartId(cart.id)}
+                        className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-all active:scale-[0.985] ${
+                          isActive
+                            ? "bg-stone-900 text-white shadow-xs"
+                            : "border border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50"
+                        }`}
+                      >
+                        <span>{cart.label}</span>
+                        {itemCount > 0 ? (
+                          <span
+                            className={`vk-mono-num rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
+                              isActive
+                                ? "bg-emerald-500/20 text-emerald-200"
+                                : "bg-stone-100 text-stone-600"
+                            }`}
+                          >
+                            {itemCount}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                  <Button variant="outline" size="sm" onClick={handleHoldNewCart} className="h-10">
+                    <Plus className="h-4 w-4" /> {localeCfg.ui.holdCartBtn}
+                  </Button>
                 </div>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                  Engine: {activeCart.source === "api" ? "Fastify API Live" : "Browser Fuse.js Engine"}
-                </span>
-              </div>
 
-              <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700 space-y-1">
-                <p>
-                  <span className="font-semibold">{localeCfg.ui.translatedLabel}:</span>{" "}
-                  {parsed.englishSummary}
-                </p>
-                {parsed.normalizedTranscript ? (
-                  <p className="text-slate-500">Phonetic: {parsed.normalizedTranscript}</p>
+                {saveNotice ? (
+                  <div
+                    role="status"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900"
+                  >
+                    <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                    <span>{saveNotice}</span>
+                  </div>
                 ) : null}
               </div>
 
-              {parsed.candidateCustomers.length > 0 ? (
-                <div className="space-y-1.5">
-                  <p className="text-xs font-medium text-slate-600">
-                    Customer Match {hasAmbiguity ? "(Tap to disambiguate)" : ""}:
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {parsed.candidateCustomers.map((cust) => (
-                      <button
-                        key={cust.customerId}
-                        type="button"
-                        onClick={() => selectCandidateCustomer(cust)}
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-                          resolvedCustomer?.customerId === cust.customerId
-                            ? "border-slate-900 bg-slate-900 text-white"
-                            : "border-slate-300 bg-slate-50 text-slate-800"
-                        }`}
-                      >
-                        {cust.displayName} · Prev ₹{formatPaiseAsRupees(cust.previousBalancePaise)} ({cust.riskTier})
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              {props.slots?.customerRiskBanner?.(resolvedCustomer, parsed.draft.paymentSplit.udhaarPaise)}
-              {parsed.draft.intent === "QUERY" ? props.slots?.queryResultCard?.(bridge) : null}
-              {parsed.draft.intent === "EXPENSE" ? props.slots?.expenseConfirmCard?.(bridge) : null}
-
-              {parsed.draft.items.length > 0 ? (
-                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                  {parsed.draft.items.map((item) => (
-                    <div key={`${item.skuId}-${item.quantityBase}`} className="flex items-center justify-between px-3 py-2 text-sm">
-                      <div>
-                        <span className="font-medium text-slate-900">{item.canonicalName}</span>
-                        <span className="ml-2 text-xs text-slate-500">
-                          {item.quantityBase} {item.unitLabel === "kg" || item.unitLabel === "g" ? "base g" : item.unitLabel} @ ₹{formatPaiseAsRupees(item.unitPricePaise)}
-                        </span>
-                      </div>
-                      <span className="font-semibold">₹{formatPaiseAsRupees(item.lineTotalPaise)}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-
-              <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm sm:grid-cols-4">
-                <div>
-                  <p className="text-xs text-slate-500">{localeCfg.ui.totalLabel}</p>
-                  <p className="font-bold">₹{formatPaiseAsRupees(parsed.subtotalPaise)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500">{localeCfg.ui.gstLabel}</p>
-                  <p className="font-semibold">₹{formatPaiseAsRupees(parsed.taxPaise)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500">{localeCfg.ui.paidLabel}</p>
-                  <p className="font-semibold text-emerald-700">
-                    ₹{formatPaiseAsRupees(parsed.draft.paymentSplit.cashPaise + parsed.draft.paymentSplit.upiPaise)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500">{localeCfg.ui.udhaarLabel}</p>
-                  <p className="font-semibold text-amber-700">
-                    ₹{formatPaiseAsRupees(parsed.draft.paymentSplit.udhaarPaise)}
-                  </p>
-                </div>
-              </div>
-
-              {parsed.draft.intent === "SALE" ||
-              parsed.draft.intent === "PAYMENT" ||
-              (parsed.draft.intent === "CORRECTION" &&
-                (parsed.draft.items.length > 0 || parsed.subtotalPaise > 0)) ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-700">
-                      Payment Split (Paid vs. Udhaar Remaining)
+              {/* Signature Voice Command Stage */}
+              <section className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-[0_2px_12px_-4px_rgba(28,25,23,0.06)]">
+                {/* Console Status Telemetry Strip */}
+                <div className="flex items-center justify-between gap-2 border-b border-stone-200/80 bg-[#FAF9F6] px-4 py-3 sm:px-5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`inline-flex h-2.5 w-2.5 shrink-0 rounded-full ${
+                        isListening
+                          ? "bg-red-600 animate-pulse"
+                          : isParsing
+                            ? "bg-amber-500 animate-pulse"
+                            : "bg-emerald-600"
+                      }`}
+                    />
+                    <span className="truncate text-[11px] font-bold uppercase tracking-wider text-stone-800 sm:text-xs">
+                      {isListening
+                        ? "Listening Live"
+                        : isParsing
+                          ? "Parsing Intent"
+                          : "Voice Ready"}
                     </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => applyPaymentSplit(parsed.subtotalPaise, 0)}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                          parsed.draft.paymentSplit.udhaarPaise === 0 &&
-                          parsed.draft.paymentSplit.cashPaise > 0 &&
-                          parsed.draft.paymentSplit.upiPaise === 0
-                            ? "border-emerald-600 bg-emerald-600 text-white"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                        }`}
-                      >
-                        Full Cash
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyPaymentSplit(0, parsed.subtotalPaise)}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                          parsed.draft.paymentSplit.udhaarPaise === 0 &&
-                          parsed.draft.paymentSplit.upiPaise > 0 &&
-                          parsed.draft.paymentSplit.cashPaise === 0
-                            ? "border-emerald-600 bg-emerald-600 text-white"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                        }`}
-                      >
-                        Full UPI
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyPaymentSplit(0, 0)}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                          parsed.draft.paymentSplit.cashPaise === 0 &&
-                          parsed.draft.paymentSplit.upiPaise === 0 &&
-                          parsed.draft.paymentSplit.udhaarPaise > 0
-                            ? "border-amber-600 bg-amber-600 text-white"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                        }`}
-                      >
-                        Full Udhaar
-                      </button>
-                    </div>
+                    <span className="vk-mono-num shrink-0 rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-stone-600">
+                      {localeCfg.speechLang}
+                    </span>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <label className="block text-xs">
-                      <span className="font-medium text-slate-600">Cash Paid (₹)</span>
-                      <input
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={Number((parsed.draft.paymentSplit.cashPaise / 100).toFixed(2))}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          const nextCash = Number.isFinite(val) && val >= 0 ? rupeesToPaise(val) : 0;
-                          applyPaymentSplit(nextCash, parsed.draft.paymentSplit.upiPaise);
-                        }}
-                        className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-semibold"
-                      />
-                    </label>
-                    <label className="block text-xs">
-                      <span className="font-medium text-slate-600">UPI Paid (₹)</span>
-                      <input
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={Number((parsed.draft.paymentSplit.upiPaise / 100).toFixed(2))}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          const nextUpi = Number.isFinite(val) && val >= 0 ? rupeesToPaise(val) : 0;
-                          applyPaymentSplit(parsed.draft.paymentSplit.cashPaise, nextUpi);
-                        }}
-                        className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-semibold"
-                      />
-                    </label>
-                    <label className="block text-xs">
-                      <span className="font-medium text-slate-600">Udhaar Due Date</span>
-                      <input
-                        type="date"
-                        value={activeCart.dueDateIso}
-                        onChange={(e) =>
-                          updateActiveCart((prev) => ({
-                            ...prev,
-                            dueDateIso: e.target.value || getMonthEndIsoDate()
-                          }))
-                        }
-                        className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-1.5">
-                      {[50, 100, 200, 500].map((amt) => (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() =>
-                            applyPaymentSplit(
-                              parsed.draft.paymentSplit.cashPaise + rupeesToPaise(amt),
-                              parsed.draft.paymentSplit.upiPaise
-                            )
-                          }
-                          className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                          +₹{amt} Cash
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => applyPaymentSplit(0, 0)}
-                        className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-500 hover:bg-slate-100"
-                      >
-                        Reset Paid
-                      </button>
+                  {/* Live RMS Equalizer */}
+                  <div className="flex shrink-0 items-center gap-2" aria-label="Audio input level">
+                    <span className="hidden text-[11px] font-semibold uppercase tracking-wider text-stone-500 sm:inline">
+                      RMS
+                    </span>
+                    <div className="flex h-6 items-end gap-[3px]">
+                      {eqHeights.map((basePct, idx) => {
+                        const dynamicHeight = isListening
+                          ? Math.max(20, Math.min(100, Math.round((micLevel || 24) * (0.45 + ((idx % 4) * 0.22)))))
+                          : isParsing
+                            ? Math.max(28, Math.round(basePct * 0.72))
+                            : Math.max(24, Math.round(basePct * 0.48));
+                        return (
+                          <span
+                            key={idx}
+                            style={{
+                              height: `${dynamicHeight}%`,
+                              animationDelay: `${idx * 90}ms`
+                            }}
+                            className={`w-[3px] rounded-full transition-[height,background-color] duration-150 ${
+                              isListening
+                                ? "bg-emerald-600"
+                                : isParsing
+                                  ? "vk-eq-bar-idle bg-amber-500"
+                                  : "bg-stone-300"
+                            }`}
+                          />
+                        );
+                      })}
                     </div>
-                    {parsed.draft.paymentSplit.cashPaise + parsed.draft.paymentSplit.upiPaise >
-                    parsed.subtotalPaise ? (
-                      <span className="text-xs font-semibold text-emerald-700">
-                        Change / Excess: ₹
-                        {formatPaiseAsRupees(
-                          parsed.draft.paymentSplit.cashPaise +
-                            parsed.draft.paymentSplit.upiPaise -
-                            parsed.subtotalPaise
-                        )}
-                      </span>
-                    ) : null}
                   </div>
                 </div>
-              ) : null}
 
-              {parsed.warnings.length > 0 ? (
-                <ul className="space-y-1 text-xs text-amber-800">
-                  {parsed.warnings.map((w) => (
-                    <li key={w}>• {w}</li>
-                  ))}
-                </ul>
-              ) : null}
+                {/* Primary Controls + Live Transcript Well */}
+                <div className="space-y-4 p-4 sm:p-5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+                    <div className="relative flex shrink-0 items-center justify-center sm:w-44">
+                      {isListening ? (
+                        <span
+                          aria-hidden="true"
+                          className="vk-ring-ripple pointer-events-none absolute inset-0 rounded-2xl border-2 border-red-400"
+                        />
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="lg"
+                        variant={isListening ? "destructive" : "default"}
+                        onClick={() => void toggleMic()}
+                        className="relative h-14 w-full rounded-2xl text-base font-bold tracking-tight"
+                      >
+                        {isListening ? (
+                          <MicOff className="h-5 w-5" />
+                        ) : (
+                          <Mic className="h-5 w-5" />
+                        )}
+                        {isListening ? localeCfg.ui.stopBtn : localeCfg.ui.speakBtn}
+                      </Button>
+                    </div>
 
-              <div className="flex flex-wrap gap-2">
-                {props.slots?.commitActionButton?.(bridge)}
-                <Button
-                  type="button"
-                  onClick={handleOpenGenerateBill}
-                  disabled={parsed.draft.items.length === 0 && parsed.subtotalPaise === 0}
-                >
-                  <FileText className="h-4 w-4" /> Generate Bill
-                </Button>
-                <Button type="button" variant="secondary" onClick={() => void handleSaveOfflineDraft()}>
-                  <Database className="h-4 w-4" /> {localeCfg.ui.saveOfflineBtn}
-                </Button>
-                <Dialog>
-                  <DialogTrigger asChild>
-                    <Button type="button" variant="outline" onClick={() => void handleGenerateQr()}>
-                      <QrCode className="h-4 w-4" /> {localeCfg.ui.showQrBtn}
+                    <div className="relative flex-1">
+                      <textarea
+                        rows={2}
+                        aria-label="Voice or typed transcript"
+                        value={activeCart.transcript}
+                        onChange={(e) =>
+                          updateActiveCart((prev) => ({ ...prev, transcript: e.target.value }))
+                        }
+                        placeholder={localeCfg.ui.placeholder}
+                        className="min-h-[56px] w-full resize-none rounded-2xl border border-stone-300 bg-[#F7F6F2] px-4 py-3 text-base font-medium text-stone-950 placeholder:text-stone-400 focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/15"
+                      />
+                    </div>
+                  </div>
+
+                  {speechStatus ? (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900">
+                      {speechStatus}
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-stone-100 pt-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void runParse(localeCfg.sampleUtterance, preset)}
+                        className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 transition-colors hover:bg-emerald-100 active:scale-[0.985]"
+                      >
+                        Test {localeCfg.code.toUpperCase()} Sample
+                      </button>
+                      {SAMPLE_UTTERANCES.map((sample, idx) => {
+                        const sampleTags = [
+                          "Hindi Sale",
+                          "Mixed Udhaar",
+                          "Cash Expense",
+                          "Voice Edit"
+                        ];
+                        return (
+                          <button
+                            key={sample}
+                            type="button"
+                            title={sample}
+                            onClick={() => void runParse(sample, preset)}
+                            className="cursor-pointer rounded-lg border border-stone-200 bg-[#F7F6F2] px-2.5 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:border-stone-300 hover:bg-stone-100 active:scale-[0.985]"
+                          >
+                            {sampleTags[idx] ?? `Sample ${idx + 1}`}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="ink"
+                      disabled={isParsing}
+                      onClick={() => void runParse(activeCart.transcript, preset)}
+                      className="h-10 w-full px-4 sm:w-auto"
+                    >
+                      {isParsing ? "Parsing..." : localeCfg.ui.parseBtn}
                     </Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogTitle className="text-lg font-bold">Dynamic UPI Counter QR</DialogTitle>
-                    <DialogDescription className="mt-1 text-sm text-slate-600">
-                      Customer scans exact amount directly without manual typing.
-                    </DialogDescription>
-                    {qrUrl ? (
-                      <div className="mt-4 flex flex-col items-center gap-2">
-                        <img src={qrUrl} alt="UPI Payment QR" className="h-52 w-52 rounded-xl border border-slate-200" />
+                  </div>
+                </div>
+              </section>
+
+              {/* Quick-Tap Counter Shelf */}
+              {props.slots?.quickTapCatalog?.(bridge)}
+            </div>
+
+            {/* RIGHT PANE: Pinned Live Thermal Draft Confirmation Slip */}
+            <div className="lg:col-span-5 lg:sticky lg:top-28">
+              {parsed ? (
+                <section className="overflow-hidden rounded-t-2xl border border-stone-200 bg-white shadow-[0_8px_28px_-8px_rgba(28,25,23,0.12)]">
+                  {/* Dark Ink Thermal Header Bar */}
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-white ${
+                      resolvedCustomer?.riskTier === "RED"
+                        ? "bg-red-950"
+                        : hasAmbiguity
+                          ? "bg-amber-950"
+                          : "bg-stone-950"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      {hasAmbiguity || resolvedCustomer?.riskTier === "RED" ? (
+                        <AlertTriangle className="h-4 w-4 text-amber-400" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                      )}
+                      <span className="text-sm font-bold tracking-tight">
+                        Draft Card · Intent: {parsed.draft.intent}
+                      </span>
+                    </div>
+                    <span className="vk-mono-num rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-stone-200">
+                      {activeCart.source === "api" ? "Fastify API Live" : "Browser Fuse.js Engine"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-4 p-4 sm:p-5">
+                    {/* Interpreted Summary & Phonetics */}
+                    <div className="space-y-1 rounded-xl border border-stone-200/80 bg-[#F7F6F2] px-3.5 py-2.5 text-xs text-stone-700">
+                      <p>
+                        <span className="font-bold text-stone-900">
+                          {localeCfg.ui.translatedLabel}:
+                        </span>{" "}
+                        {parsed.englishSummary}
+                      </p>
+                      {parsed.normalizedTranscript ? (
+                        <p className="vk-mono-num text-[11px] text-stone-500">
+                          Phonetic: {parsed.normalizedTranscript}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    {/* Customer Disambiguation Strip */}
+                    {parsed.candidateCustomers.length > 0 ? (
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                          Customer Match {hasAmbiguity ? "(Tap to disambiguate)" : ""}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {parsed.candidateCustomers.map((cust) => (
+                            <button
+                              key={cust.customerId}
+                              type="button"
+                              onClick={() => selectCandidateCustomer(cust)}
+                              className={`vk-mono-num cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all active:scale-[0.985] ${
+                                resolvedCustomer?.customerId === cust.customerId
+                                  ? "border-stone-900 bg-stone-900 text-white"
+                                  : "border-stone-300 bg-[#F7F6F2] text-stone-800 hover:bg-stone-100"
+                              }`}
+                            >
+                              {cust.displayName} · Prev ₹{formatPaiseAsRupees(cust.previousBalancePaise)} ({cust.riskTier})
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     ) : null}
-                  </DialogContent>
-                </Dialog>
-              </div>
-              {saveNotice ? (
-                <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
-                  {saveNotice}
-                </p>
-              ) : null}
-            </section>
-          ) : null}
+
+                    {props.slots?.customerRiskBanner?.(resolvedCustomer, parsed.draft.paymentSplit.udhaarPaise)}
+                    {parsed.draft.intent === "QUERY" ? props.slots?.queryResultCard?.(bridge) : null}
+                    {parsed.draft.intent === "EXPENSE" ? props.slots?.expenseConfirmCard?.(bridge) : null}
+
+                    {/* Itemized Receipt Rows */}
+                    {parsed.draft.items.length > 0 ? (
+                      <div className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white">
+                        {parsed.draft.items.map((item) => (
+                          <div
+                            key={`${item.skuId}-${item.quantityBase}`}
+                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-stone-950">
+                                {item.canonicalName}
+                              </p>
+                              <p className="vk-mono-num text-xs text-stone-500">
+                                {item.quantityBase}{" "}
+                                {item.unitLabel === "kg" || item.unitLabel === "g"
+                                  ? "base g"
+                                  : item.unitLabel}{" "}
+                                @ ₹{formatPaiseAsRupees(item.unitPricePaise)}
+                              </p>
+                            </div>
+                            <span className="vk-mono-num shrink-0 font-bold text-stone-950">
+                              ₹{formatPaiseAsRupees(item.lineTotalPaise)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {/* 4-Metric Financial Strip */}
+                    <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-stone-200/80 bg-[#F7F6F2] p-3 sm:grid-cols-4">
+                      <div className="flex flex-col justify-between">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                          {localeCfg.ui.totalLabel}
+                        </p>
+                        <p className="vk-mono-num mt-1 text-base font-extrabold text-stone-950">
+                          ₹{formatPaiseAsRupees(parsed.subtotalPaise)}
+                        </p>
+                      </div>
+                      <div className="flex flex-col justify-between">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                          {localeCfg.ui.gstLabel}
+                        </p>
+                        <p className="vk-mono-num mt-1 text-sm font-semibold text-stone-700">
+                          ₹{formatPaiseAsRupees(parsed.taxPaise)}
+                        </p>
+                      </div>
+                      <div className="flex flex-col justify-between">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                          {localeCfg.ui.paidLabel}
+                        </p>
+                        <p className="vk-mono-num mt-1 text-sm font-bold text-emerald-700">
+                          ₹{formatPaiseAsRupees(parsed.draft.paymentSplit.cashPaise + parsed.draft.paymentSplit.upiPaise)}
+                        </p>
+                      </div>
+                      <div className="flex flex-col justify-between">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                          {localeCfg.ui.udhaarLabel}
+                        </p>
+                        <p className="vk-mono-num mt-1 text-sm font-bold text-amber-700">
+                          ₹{formatPaiseAsRupees(parsed.draft.paymentSplit.udhaarPaise)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Payment Split & Cash Keycaps */}
+                    {parsed.draft.intent === "SALE" ||
+                    parsed.draft.intent === "PAYMENT" ||
+                    (parsed.draft.intent === "CORRECTION" &&
+                      (parsed.draft.items.length > 0 || parsed.subtotalPaise > 0)) ? (
+                      <div className="space-y-3 rounded-xl border border-stone-200 bg-[#FAF9F6] p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold uppercase tracking-wider text-stone-600">
+                            Payment Split
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => applyPaymentSplit(parsed.subtotalPaise, 0)}
+                              className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all active:scale-[0.98] ${
+                                parsed.draft.paymentSplit.udhaarPaise === 0 &&
+                                parsed.draft.paymentSplit.cashPaise > 0 &&
+                                parsed.draft.paymentSplit.upiPaise === 0
+                                  ? "border-emerald-700 bg-emerald-700 text-white"
+                                  : "border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
+                              }`}
+                            >
+                              Full Cash
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => applyPaymentSplit(0, parsed.subtotalPaise)}
+                              className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all active:scale-[0.98] ${
+                                parsed.draft.paymentSplit.udhaarPaise === 0 &&
+                                parsed.draft.paymentSplit.upiPaise > 0 &&
+                                parsed.draft.paymentSplit.cashPaise === 0
+                                  ? "border-emerald-700 bg-emerald-700 text-white"
+                                  : "border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
+                              }`}
+                            >
+                              Full UPI
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => applyPaymentSplit(0, 0)}
+                              className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all active:scale-[0.98] ${
+                                parsed.draft.paymentSplit.cashPaise === 0 &&
+                                parsed.draft.paymentSplit.upiPaise === 0 &&
+                                parsed.draft.paymentSplit.udhaarPaise > 0
+                                  ? "border-amber-700 bg-amber-700 text-white"
+                                  : "border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
+                              }`}
+                            >
+                              Full Udhaar
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                          <label className="block text-xs">
+                            <span className="font-semibold text-stone-600">Cash Paid (₹)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={Number((parsed.draft.paymentSplit.cashPaise / 100).toFixed(2))}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                const nextCash = Number.isFinite(val) && val >= 0 ? rupeesToPaise(val) : 0;
+                                applyPaymentSplit(nextCash, parsed.draft.paymentSplit.upiPaise);
+                              }}
+                              className="vk-mono-num mt-1 h-10 w-full rounded-xl border border-stone-300 bg-white px-2.5 text-sm font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
+                            />
+                          </label>
+                          <label className="block text-xs">
+                            <span className="font-semibold text-stone-600">UPI Paid (₹)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={Number((parsed.draft.paymentSplit.upiPaise / 100).toFixed(2))}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                const nextUpi = Number.isFinite(val) && val >= 0 ? rupeesToPaise(val) : 0;
+                                applyPaymentSplit(parsed.draft.paymentSplit.cashPaise, nextUpi);
+                              }}
+                              className="vk-mono-num mt-1 h-10 w-full rounded-xl border border-stone-300 bg-white px-2.5 text-sm font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
+                            />
+                          </label>
+                          <label className="block text-xs">
+                            <span className="font-semibold text-stone-600">Udhaar Due Date</span>
+                            <input
+                              type="date"
+                              value={activeCart.dueDateIso}
+                              onChange={(e) =>
+                                updateActiveCart((prev) => ({
+                                  ...prev,
+                                  dueDateIso: e.target.value || getMonthEndIsoDate()
+                                }))
+                              }
+                              className="vk-mono-num mt-1 h-10 w-full rounded-xl border border-stone-300 bg-white px-2 text-xs font-semibold text-stone-900 focus:border-emerald-700 focus:outline-none"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap gap-1.5">
+                            {[50, 100, 200, 500].map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                onClick={() =>
+                                  applyPaymentSplit(
+                                    parsed.draft.paymentSplit.cashPaise + rupeesToPaise(amt),
+                                    parsed.draft.paymentSplit.upiPaise
+                                  )
+                                }
+                                className="vk-mono-num cursor-pointer rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-bold text-stone-700 shadow-[0_1px_0_rgba(28,25,23,0.06)] transition-all hover:bg-stone-100 active:translate-y-px"
+                              >
+                                +₹{amt}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => applyPaymentSplit(0, 0)}
+                              className="cursor-pointer rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100"
+                            >
+                              Reset
+                            </button>
+                          </div>
+                          {parsed.draft.paymentSplit.cashPaise + parsed.draft.paymentSplit.upiPaise >
+                          parsed.subtotalPaise ? (
+                            <span className="vk-mono-num text-xs font-bold text-emerald-700">
+                              Change: ₹
+                              {formatPaiseAsRupees(
+                                parsed.draft.paymentSplit.cashPaise +
+                                  parsed.draft.paymentSplit.upiPaise -
+                                  parsed.subtotalPaise
+                              )}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {parsed.warnings.length > 0 ? (
+                      <ul className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                        {parsed.warnings.map((w) => (
+                          <li key={w}>• {w}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+
+                    <div className="space-y-2.5 border-t border-stone-200 pt-3">
+                      {props.slots?.commitActionButton?.(bridge)}
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <Button
+                          type="button"
+                          variant="ink"
+                          size="sm"
+                          onClick={handleOpenGenerateBill}
+                          disabled={parsed.draft.items.length === 0 && parsed.subtotalPaise === 0}
+                          className="h-auto min-h-[42px] py-2 text-center leading-tight"
+                        >
+                          <FileText className="h-3.5 w-3.5 shrink-0" /> Generate Bill
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void handleSaveOfflineDraft()}
+                          className="h-auto min-h-[42px] py-2 text-center leading-tight"
+                        >
+                          <Database className="h-3.5 w-3.5 shrink-0" /> {localeCfg.ui.saveOfflineBtn}
+                        </Button>
+                        <Dialog>
+                          <DialogTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => void handleGenerateQr()}
+                              className="h-auto min-h-[42px] py-2 text-center leading-tight"
+                            >
+                              <QrCode className="h-3.5 w-3.5 shrink-0" /> {localeCfg.ui.showQrBtn}
+                            </Button>
+                          </DialogTrigger>
+                          <DialogContent>
+                            <DialogTitle className="text-lg font-bold text-stone-950">
+                              Dynamic UPI Counter QR
+                            </DialogTitle>
+                            <DialogDescription className="mt-1 text-sm text-stone-600">
+                              Customer scans exact amount directly without manual typing.
+                            </DialogDescription>
+                            {qrUrl ? (
+                              <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl border border-stone-200 bg-[#F7F6F2] p-5">
+                                <img
+                                  src={qrUrl}
+                                  alt="UPI Payment QR"
+                                  className="h-52 w-52 rounded-xl border border-stone-200 bg-white p-2"
+                                />
+                              </div>
+                            ) : null}
+                          </DialogContent>
+                        </Dialog>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="vk-thermal-edge h-2 w-full bg-stone-200/70" aria-hidden="true" />
+                </section>
+              ) : (
+                <section className="rounded-2xl border border-dashed border-stone-300 bg-white/75 p-6 text-center">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-stone-200 bg-[#F7F6F2] text-emerald-700">
+                    <FileText className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <h2 className="mt-3 text-base font-bold text-stone-900">
+                    Live Draft Confirmation Slip
+                  </h2>
+                  <p className="mt-1 text-sm text-stone-600">
+                    Speak a sale, payment, expense, or query — or tap any quick item on the left to build a bill.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void runParse(SAMPLE_UTTERANCES[1] ?? "", preset)}
+                    >
+                      Try Mixed Udhaar Demo
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void runParse("Aaj galla mein kitna cash hona chahiye", preset)}
+                    >
+                      Try Private Whisper Query
+                    </Button>
+                  </div>
+                </section>
+              )}
+            </div>
+          </div>
         </TabsContent>
 
         <TabsContent value="offline" className="space-y-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="rounded-2xl border border-stone-200 bg-white p-5">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-slate-900">IndexedDB Offline Saved Bills &amp; Drafts (Dexie.js)</h2>
+              <h2 className="font-bold text-stone-950">
+                IndexedDB Offline Saved Bills &amp; Drafts (Dexie.js)
+              </h2>
               <Button
                 variant="outline"
                 size="sm"
@@ -1299,54 +1519,57 @@ export function CounterBench(props: CounterBenchProps = {}) {
               </Button>
             </div>
             {offlineDrafts.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">
+              <p className="mt-3 text-sm text-stone-500">
                 No offline drafts saved yet. Click Save to Offline Queue or Generate Bill on the Counter tab to inspect saved items here.
               </p>
             ) : (
               <div className="mt-4 space-y-3">
                 {offlineDrafts.map((row) => (
-                  <div key={row.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                  <div
+                    key={row.id}
+                    className="space-y-3 rounded-xl border border-stone-200 bg-[#F7F6F2] p-4"
+                  >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">
+                          <span className="vk-mono-num rounded-md bg-stone-900 px-2 py-0.5 text-xs font-semibold text-white">
                             {row.billNumber ?? `Draft #${row.id}`}
                           </span>
-                          <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                          <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
                             Pending Sync
                           </span>
                           {row.customerName ? (
-                            <span className="text-xs font-semibold text-slate-800">
+                            <span className="text-xs font-semibold text-stone-800">
                               Customer: {row.customerName}
                             </span>
                           ) : null}
                         </div>
-                        <p className="mt-1 text-sm font-medium text-slate-900">{row.rawTranscript}</p>
+                        <p className="mt-1 text-sm font-medium text-stone-900">{row.rawTranscript}</p>
                         {row.englishSummary ? (
-                          <p className="text-xs text-slate-600">{row.englishSummary}</p>
+                          <p className="text-xs text-stone-600">{row.englishSummary}</p>
                         ) : null}
                       </div>
-                      <span className="text-xs text-slate-500">
+                      <span className="vk-mono-num text-xs text-stone-500">
                         {new Date(row.createdAt).toLocaleString("en-IN")}
                       </span>
                     </div>
 
                     {row.draft && row.draft.items.length > 0 ? (
-                      <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+                      <div className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
                         {row.draft.items.map((item) => (
                           <div
                             key={`${row.id}-${item.skuId}-${item.quantityBase}`}
                             className="flex items-center justify-between px-3 py-1.5 text-xs"
                           >
                             <span>
-                              <strong className="text-slate-900">{item.canonicalName}</strong>{" "}
-                              <span className="text-slate-500">
+                              <strong className="text-stone-900">{item.canonicalName}</strong>{" "}
+                              <span className="text-stone-500">
                                 ({item.quantityBase}{" "}
                                 {item.unitLabel === "kg" || item.unitLabel === "g" ? "g" : item.unitLabel} @ ₹
                                 {formatPaiseAsRupees(item.unitPricePaise)})
                               </span>
                             </span>
-                            <span className="font-semibold text-slate-900">
+                            <span className="vk-mono-num font-semibold text-stone-900">
                               ₹{formatPaiseAsRupees(item.lineTotalPaise)}
                             </span>
                           </div>
@@ -1355,7 +1578,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                     ) : null}
 
                     {row.draft ? (
-                      <div className="flex flex-wrap gap-4 text-xs text-slate-700">
+                      <div className="vk-mono-num flex flex-wrap gap-4 text-xs text-stone-700">
                         <span>
                           <strong>Total:</strong> ₹{formatPaiseAsRupees(row.subtotalPaise ?? 0)}
                         </span>
@@ -1373,7 +1596,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                         </span>
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-stone-500">
                         Legacy transcript-only entry (Key: {row.idempotencyKey.slice(0, 8)}...).
                       </p>
                     )}
@@ -1419,30 +1642,30 @@ export function CounterBench(props: CounterBenchProps = {}) {
         </TabsContent>
 
         <TabsContent value="catalog" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-white p-5">
             <div>
-              <p className="font-semibold text-slate-900">Backend API Connectivity</p>
-              <p className="text-xs text-slate-600">{apiHealth}</p>
+              <p className="font-bold text-stone-950">Backend API Connectivity</p>
+              <p className="text-xs text-stone-600">{apiHealth}</p>
             </div>
             <Button variant="outline" size="sm" onClick={() => void handleCheckApiHealth()}>
               <RefreshCw className="h-4 w-4" /> Ping /api/v1/health
             </Button>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <h2 className="font-semibold text-slate-900">
+          <div className="rounded-2xl border border-stone-200 bg-white p-5">
+            <h2 className="font-bold text-stone-950">
               Seeded Catalog for {PRESET_LABELS[preset]} ({presetCatalog.length} SKUs)
             </h2>
-            <div className="mt-3 divide-y divide-slate-100">
+            <div className="mt-3 divide-y divide-stone-100">
               {presetCatalog.map((item) => (
-                <div key={item.skuId} className="flex items-center justify-between py-2 text-sm">
+                <div key={item.skuId} className="flex items-center justify-between py-2.5 text-sm">
                   <div>
-                    <p className="font-medium">{item.canonicalName}</p>
-                    <p className="text-xs text-slate-500">
+                    <p className="font-semibold text-stone-900">{item.canonicalName}</p>
+                    <p className="text-xs text-stone-500">
                       {item.skuType.toUpperCase()} · Aliases: {item.aliases.join(", ")}
                     </p>
                   </div>
-                  <span className="font-semibold">
+                  <span className="vk-mono-num font-bold text-stone-900">
                     ₹{formatPaiseAsRupees(item.sellPricePaise)} / {item.unitLabel}
                   </span>
                 </div>

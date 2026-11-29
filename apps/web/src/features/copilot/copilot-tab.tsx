@@ -304,20 +304,29 @@ export function CopilotTab({
     }
   };
 
+  const pendingCount = useMemo(
+    () => daily.actions.filter((a) => a.status === "PENDING").length,
+    [daily.actions]
+  );
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-emerald-700" aria-hidden="true" />
-            <h2 className="text-xl font-bold text-slate-900">{labels.copilot.title}</h2>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <h2 className="text-2xl font-extrabold tracking-tight text-stone-950">
+              {labels.copilot.title}
+            </h2>
           </div>
-          <p className="text-base text-slate-600">{labels.copilot.subtitle}</p>
+          <p className="mt-1 text-sm text-stone-600">{labels.copilot.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 tabular-nums">
-            {labels.copilot.runDateLabel}: {daily.runDate}
+          <span className="vk-mono-num rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700">
+            {labels.copilot.runDateLabel}: {daily.runDate} · {pendingCount} pending
           </span>
           {isAuthenticated ? (
             <Button
@@ -325,7 +334,7 @@ export function CopilotTab({
               variant="outline"
               onClick={() => void loadCopilot()}
               disabled={isLoading}
-              className="min-h-[48px] px-4 text-sm"
+              className="min-h-[44px] px-4 text-sm"
             >
               <RefreshCw
                 className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
@@ -337,14 +346,14 @@ export function CopilotTab({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
-        <ShieldCheck className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+      <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-sm font-semibold text-emerald-950">
+        <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
         <span>{labels.copilot.humanApprovalHint}</span>
       </div>
 
       {notice ? (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-base font-medium text-emerald-900">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
           <span>{notice}</span>
         </div>
       ) : null}
@@ -352,14 +361,14 @@ export function CopilotTab({
       {errorMsg ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-800"
+          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"
         >
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Copilot Action Filter">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Copilot Action Filter">
         {(
           [
             { id: "ALL", label: labels.copilot.filterAll },
@@ -372,10 +381,10 @@ export function CopilotTab({
             key={item.id}
             type="button"
             onClick={() => setFilter(item.id)}
-            className={`min-h-[48px] rounded-xl border px-4 text-sm font-semibold transition-colors ${
+            className={`min-h-[42px] cursor-pointer rounded-xl border px-3.5 text-xs font-bold uppercase tracking-wider transition-all active:scale-[0.985] ${
               filter === item.id
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                ? "border-stone-900 bg-stone-900 text-white"
+                : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
             }`}
           >
             {item.label}
@@ -384,15 +393,20 @@ export function CopilotTab({
       </div>
 
       {filteredActions.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-base text-slate-600">
+        <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-600">
           {labels.copilot.noActions}
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {filteredActions.map((action) => {
             const title =
-              readPayloadString(action.payload, ["title", "summary", "message", "productName", "customerName"]) ??
-              `${action.actionType} (${action.dedupeKey})`;
+              readPayloadString(action.payload, [
+                "title",
+                "summary",
+                "message",
+                "productName",
+                "customerName"
+              ]) ?? `${action.actionType} (${action.dedupeKey})`;
             const currentPaise = readPayloadPaise(action.payload, [
               "currentPricePaise",
               "sellPricePaise",
@@ -412,67 +426,71 @@ export function CopilotTab({
             return (
               <article
                 key={action.id}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
+                className="flex flex-col justify-between space-y-4 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  {renderTypeBadge(action.actionType)}
-                  {renderStatusBadge(action.status)}
-                </div>
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {renderTypeBadge(action.actionType)}
+                    {renderStatusBadge(action.status)}
+                  </div>
 
-                <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+                  <h3 className="text-base font-bold leading-snug text-stone-950">{title}</h3>
 
-                <div className="flex flex-wrap gap-4 text-sm text-slate-700 tabular-nums">
-                  {currentPaise !== null ? (
-                    <span>
-                      Current:{" "}
-                      <strong className="text-slate-900">
-                        ₹{formatPaiseAsRupees(currentPaise)}
-                      </strong>
-                    </span>
+                  {(currentPaise !== null || suggestedPaise !== null) ? (
+                    <div className="vk-mono-num flex flex-wrap gap-4 rounded-xl border border-stone-200/80 bg-[#F7F6F2] px-3.5 py-2.5 text-xs text-stone-700">
+                      {currentPaise !== null ? (
+                        <span>
+                          Current:{" "}
+                          <strong className="text-stone-950">
+                            ₹{formatPaiseAsRupees(currentPaise)}
+                          </strong>
+                        </span>
+                      ) : null}
+                      {suggestedPaise !== null ? (
+                        <span>
+                          Suggested:{" "}
+                          <strong className="text-emerald-700">
+                            ₹{formatPaiseAsRupees(suggestedPaise)}
+                          </strong>
+                        </span>
+                      ) : null}
+                    </div>
                   ) : null}
-                  {suggestedPaise !== null ? (
-                    <span>
-                      Suggested:{" "}
-                      <strong className="text-emerald-800">
-                        ₹{formatPaiseAsRupees(suggestedPaise)}
-                      </strong>
-                    </span>
+
+                  {supportsPriceOverride ? (
+                    <label className="block max-w-xs space-y-1">
+                      <span className="text-xs font-semibold text-stone-700">
+                        {labels.copilot.overridePriceLabel}
+                      </span>
+                      <input
+                        type="number"
+                        min={0.01}
+                        step="0.01"
+                        value={overridePrices[action.id] ?? ""}
+                        onChange={(e) =>
+                          setOverridePrices((prev) => ({
+                            ...prev,
+                            [action.id]: e.target.value
+                          }))
+                        }
+                        placeholder={
+                          suggestedPaise !== null ? formatPaiseAsRupees(suggestedPaise) : "0.00"
+                        }
+                        className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
+                      />
+                    </label>
                   ) : null}
                 </div>
-
-                {supportsPriceOverride ? (
-                  <label className="block max-w-xs space-y-1">
-                    <span className="text-sm font-medium text-slate-700">
-                      {labels.copilot.overridePriceLabel}
-                    </span>
-                    <input
-                      type="number"
-                      min={0.01}
-                      step="0.01"
-                      value={overridePrices[action.id] ?? ""}
-                      onChange={(e) =>
-                        setOverridePrices((prev) => ({
-                          ...prev,
-                          [action.id]: e.target.value
-                        }))
-                      }
-                      placeholder={
-                        suggestedPaise !== null ? formatPaiseAsRupees(suggestedPaise) : "0.00"
-                      }
-                      className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none tabular-nums"
-                    />
-                  </label>
-                ) : null}
 
                 {action.status === "PENDING" ? (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-3">
                     <Button
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleDecision(action, "APPROVED")}
-                      className="min-h-[48px] px-5 text-base"
+                      className="min-h-[44px] flex-1 px-4 text-sm"
                     >
-                      <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                       {isBusy ? "Applying..." : labels.copilot.approveApply}
                     </Button>
                     <Button
@@ -480,9 +498,9 @@ export function CopilotTab({
                       variant="outline"
                       disabled={isBusy}
                       onClick={() => void handleDecision(action, "DISMISSED")}
-                      className="min-h-[48px] px-5 text-base"
+                      className="min-h-[44px] px-4 text-sm"
                     >
-                      <XCircle className="h-5 w-5 text-slate-600" aria-hidden="true" />
+                      <XCircle className="h-4 w-4 text-stone-500" aria-hidden="true" />
                       {labels.copilot.dismiss}
                     </Button>
                   </div>

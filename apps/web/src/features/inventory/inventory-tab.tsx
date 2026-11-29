@@ -497,10 +497,12 @@ export function InventoryTab({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">{labels.inventory.title}</h2>
-          <p className="text-base text-slate-600">{labels.inventory.subtitle}</p>
+          <h2 className="text-2xl font-extrabold tracking-tight text-stone-950">
+            {labels.inventory.title}
+          </h2>
+          <p className="mt-0.5 text-sm text-stone-600">{labels.inventory.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -510,7 +512,7 @@ export function InventoryTab({
               variant="outline"
               onClick={() => void loadInventory()}
               disabled={isLoading}
-              className="min-h-[48px] px-4 text-sm"
+              className="min-h-[44px] px-4 text-sm"
             >
               <RefreshCw
                 className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
@@ -522,17 +524,53 @@ export function InventoryTab({
           <Button
             type="button"
             onClick={openPurchaseModal}
-            className="min-h-[48px] px-4 text-base"
+            className="min-h-[44px] px-4 text-sm"
           >
-            <PackagePlus className="h-5 w-5" aria-hidden="true" />
+            <PackagePlus className="h-4 w-4" aria-hidden="true" />
             {labels.inventory.addPurchase}
           </Button>
         </div>
       </div>
 
+      {/* 4-Metric Shelf Health Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            FEFO Expiry Watch
+          </p>
+          <p className="vk-mono-num mt-1 text-2xl font-extrabold text-amber-700">
+            {overview.expiryAtRisk.length}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            Loose Bins Tracked
+          </p>
+          <p className="vk-mono-num mt-1 text-2xl font-extrabold text-emerald-700">
+            {overview.looseBins.length}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            Low Stock Reorders
+          </p>
+          <p className="vk-mono-num mt-1 text-2xl font-extrabold text-stone-950">
+            {overview.lowStockReorder.length}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+            {labels.inventory.totalLockedCapital}
+          </p>
+          <p className="vk-mono-num mt-1 text-2xl font-extrabold text-stone-950">
+            ₹{formatPaiseAsRupees(overview.totalDeadStockCapitalPaise)}
+          </p>
+        </div>
+      </div>
+
       {notice ? (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-base font-medium text-emerald-900">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
           <span>{notice}</span>
         </div>
       ) : null}
@@ -540,267 +578,286 @@ export function InventoryTab({
       {errorMsg ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-800"
+          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"
         >
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       ) : null}
 
-      {/* 1. Near-Expiry FEFO Batches */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <CalendarClock className="h-5 w-5 text-amber-700" aria-hidden="true" />
-            <h3 className="text-lg font-bold text-slate-900">
-              {labels.inventory.expiryTitle} ({overview.expiryAtRisk.length})
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {/* 1. Near-Expiry FEFO Batches */}
+        <section className="space-y-3 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
+          <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-3">
+            <div className="flex items-center gap-2">
+              <CalendarClock className="h-4 w-4 text-amber-700" aria-hidden="true" />
+              <h3 className="text-base font-bold text-stone-950">
+                {labels.inventory.expiryTitle} ({overview.expiryAtRisk.length})
+              </h3>
+            </div>
+          </div>
+
+          {overview.expiryAtRisk.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
+              No packed batches nearing expiry.
+            </p>
+          ) : (
+            <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+              {overview.expiryAtRisk.map((batch) => (
+                <div
+                  key={batch.batchId}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-stone-950">
+                        {batch.canonicalName}
+                      </span>
+                      {renderExpiryBadge(batch.severity, batch.daysLeft)}
+                    </div>
+                    <p className="vk-mono-num text-xs text-stone-500">
+                      {batch.batchNo ? `Batch ${batch.batchNo} · ` : ""}
+                      Exp: {batch.expiryDate} · Left: {batch.qtyRemainingBase} {batch.unitLabel}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 2. Loose Bins Freshness */}
+        <section className="space-y-3 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
+          <div className="flex items-center gap-2 border-b border-stone-100 pb-3">
+            <Package className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <h3 className="text-base font-bold text-stone-950">
+              {labels.inventory.looseBinsTitle} ({overview.looseBins.length})
             </h3>
           </div>
-        </div>
 
-        {overview.expiryAtRisk.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 p-4 text-base text-slate-500">
-            No packed batches nearing expiry.
-          </p>
-        ) : (
-          <div className="divide-y divide-slate-200 rounded-xl border border-slate-200">
-            {overview.expiryAtRisk.map((batch) => (
-              <div
-                key={batch.batchId}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-base font-bold text-slate-900">
-                      {batch.canonicalName}
-                    </span>
-                    {renderExpiryBadge(batch.severity, batch.daysLeft)}
-                  </div>
-                  <p className="text-sm text-slate-600 tabular-nums">
-                    {batch.batchNo ? `Batch ${batch.batchNo} · ` : ""}
-                    Exp: {batch.expiryDate} · Remaining: {batch.qtyRemainingBase} {batch.unitLabel}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+          {overview.looseBins.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
+              No loose bins tracked yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+              {overview.looseBins.map((bin) => {
+                const freshnessPct = Math.min(
+                  100,
+                  Math.round(
+                    (bin.daysSinceEmptied / Math.max(1, bin.freshnessWindowDays)) * 100
+                  )
+                );
+                return (
+                  <div
+                    key={bin.binId}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-stone-950">
+                          {bin.canonicalName}
+                        </span>
+                        {bin.isStale ? (
+                          <span className="vk-mono-num inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-900">
+                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                            STALE ({bin.daysSinceEmptied}d/{bin.freshnessWindowDays}d)
+                          </span>
+                        ) : (
+                          <span className="vk-mono-num inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
+                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                            FRESH ({bin.daysSinceEmptied}d/{bin.freshnessWindowDays}d)
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex max-w-xs items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200">
+                          <div
+                            style={{ width: `${freshnessPct}%` }}
+                            className={`h-full rounded-full ${
+                              bin.isStale ? "bg-red-600" : "bg-emerald-600"
+                            }`}
+                          />
+                        </div>
+                        <span className="vk-mono-num text-[11px] text-stone-500">
+                          {bin.qtyRemainingBase} base
+                        </span>
+                      </div>
+                    </div>
 
-      {/* 2. Loose Bins Freshness */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <Package className="h-5 w-5 text-emerald-700" aria-hidden="true" />
-          <h3 className="text-lg font-bold text-slate-900">
-            {labels.inventory.looseBinsTitle} ({overview.looseBins.length})
-          </h3>
-        </div>
-
-        {overview.looseBins.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 p-4 text-base text-slate-500">
-            No loose bins tracked yet.
-          </p>
-        ) : (
-          <div className="divide-y divide-slate-200 rounded-xl border border-slate-200">
-            {overview.looseBins.map((bin) => (
-              <div
-                key={bin.binId}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-base font-bold text-slate-900">
-                      {bin.canonicalName}
-                    </span>
-                    {bin.isStale ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-900">
-                        <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                        STALE ({bin.daysSinceEmptied}d / {bin.freshnessWindowDays}d)
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        FRESH ({bin.daysSinceEmptied}d / {bin.freshnessWindowDays}d)
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-slate-600 tabular-nums">
-                    Stock: {bin.qtyRemainingBase} base · Last emptied: {bin.binLastEmptiedAt.slice(0, 10)}
-                  </p>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void handleEmptyBin(bin.productId, bin.canonicalName)}
-                  className="min-h-[48px] px-4 text-sm"
-                >
-                  <RotateCcw className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                  {labels.inventory.markBinEmptied}
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* 3. Low Stock & Reorder */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <TrendingDown className="h-5 w-5 text-amber-700" aria-hidden="true" />
-          <h3 className="text-lg font-bold text-slate-900">
-            {labels.inventory.lowStockTitle} ({overview.lowStockReorder.length})
-          </h3>
-        </div>
-
-        {overview.lowStockReorder.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 p-4 text-base text-slate-500">
-            All SKUs are above reorder thresholds.
-          </p>
-        ) : (
-          <div className="divide-y divide-slate-200 rounded-xl border border-slate-200">
-            {overview.lowStockReorder.map((row) => (
-              <div
-                key={row.productId}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-base font-bold text-slate-900">
-                      {row.canonicalName}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                        row.mode === "VELOCITY_14D"
-                          ? "bg-emerald-100 text-emerald-900"
-                          : "bg-slate-100 text-slate-800"
-                      }`}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleEmptyBin(bin.productId, bin.canonicalName)}
+                      className="min-h-[40px] px-3 text-xs"
                     >
-                      {row.mode === "VELOCITY_14D" ? "14D Velocity" : "Cold-Start Min"}
-                    </span>
+                      <RotateCcw className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                      {labels.inventory.markBinEmptied}
+                    </Button>
                   </div>
-                  <p className="text-sm text-slate-600 tabular-nums">
-                    Available: {row.availableQtyBase} · Threshold: {row.thresholdBase}
-                  </p>
-                </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
-                <div className="text-right tabular-nums">
-                  <p className="text-base font-bold text-amber-800">
-                    Order +{row.suggestedOrderBase} {row.unitLabel}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* 4. Dead Stock Capital Lockup */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Archive className="h-5 w-5 text-slate-700" aria-hidden="true" />
-            <h3 className="text-lg font-bold text-slate-900">
-              {labels.inventory.deadStockTitle} ({overview.deadStock.length})
+        {/* 3. Low Stock & Reorder */}
+        <section className="space-y-3 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
+          <div className="flex items-center gap-2 border-b border-stone-100 pb-3">
+            <TrendingDown className="h-4 w-4 text-amber-700" aria-hidden="true" />
+            <h3 className="text-base font-bold text-stone-950">
+              {labels.inventory.lowStockTitle} ({overview.lowStockReorder.length})
             </h3>
           </div>
-          <span className="rounded-xl bg-amber-50 px-3 py-1.5 text-base font-bold text-amber-900 tabular-nums">
-            {labels.inventory.totalLockedCapital}: ₹
-            {formatPaiseAsRupees(overview.totalDeadStockCapitalPaise)}
-          </span>
-        </div>
 
-        {overview.deadStock.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 p-4 text-base text-slate-500">
-            No slow-moving dead stock detected in the last 30 days.
-          </p>
-        ) : (
-          <div className="divide-y divide-slate-200 rounded-xl border border-slate-200">
-            {overview.deadStock.map((item) => (
-              <div
-                key={item.productId}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-base font-bold text-slate-900">
-                      {item.canonicalName}
-                    </span>
-                    {item.isSeasonal ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                        Seasonal
-                        {item.seasonalSnoozedUntil
-                          ? ` (until ${item.seasonalSnoozedUntil.slice(0, 10)})`
-                          : ""}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="text-sm text-slate-600 tabular-nums">
-                    Qty: {item.availableQtyBase} base · Locked: ₹
-                    {formatPaiseAsRupees(item.lockedCapitalPaise)}
-                  </p>
-                </div>
-
-                <Button
-                  type="button"
-                  variant={item.isSeasonal ? "secondary" : "outline"}
-                  onClick={() =>
-                    void handleToggleSeasonal(
-                      item.productId,
-                      item.canonicalName,
-                      item.isSeasonal
-                    )
-                  }
-                  className="min-h-[48px] px-4 text-sm"
+          {overview.lowStockReorder.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
+              All SKUs are above reorder thresholds.
+            </p>
+          ) : (
+            <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+              {overview.lowStockReorder.map((row) => (
+                <div
+                  key={row.productId}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                 >
-                  {item.isSeasonal ? "Unsnooze" : `${labels.inventory.seasonalLabel} (Snooze 30d)`}
-                </Button>
-              </div>
-            ))}
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-stone-950">
+                        {row.canonicalName}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          row.mode === "VELOCITY_14D"
+                            ? "bg-emerald-100 text-emerald-900"
+                            : "bg-stone-100 text-stone-700"
+                        }`}
+                      >
+                        {row.mode === "VELOCITY_14D" ? "14D Velocity" : "Cold-Start Min"}
+                      </span>
+                    </div>
+                    <p className="vk-mono-num text-xs text-stone-500">
+                      Available: {row.availableQtyBase} · Threshold: {row.thresholdBase}
+                    </p>
+                  </div>
+
+                  <span className="vk-mono-num rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-900">
+                    Order +{row.suggestedOrderBase} {row.unitLabel}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 4. Dead Stock Capital Lockup */}
+        <section className="space-y-3 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+            <div className="flex items-center gap-2">
+              <Archive className="h-4 w-4 text-stone-700" aria-hidden="true" />
+              <h3 className="text-base font-bold text-stone-950">
+                {labels.inventory.deadStockTitle} ({overview.deadStock.length})
+              </h3>
+            </div>
+            <span className="vk-mono-num rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900">
+              ₹{formatPaiseAsRupees(overview.totalDeadStockCapitalPaise)} locked
+            </span>
           </div>
-        )}
-      </section>
+
+          {overview.deadStock.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
+              No slow-moving dead stock detected in the last 30 days.
+            </p>
+          ) : (
+            <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+              {overview.deadStock.map((item) => (
+                <div
+                  key={item.productId}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-stone-950">
+                        {item.canonicalName}
+                      </span>
+                      {item.isSeasonal ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                          <Sparkles className="h-3 w-3" aria-hidden="true" />
+                          Seasonal
+                          {item.seasonalSnoozedUntil
+                            ? ` (${item.seasonalSnoozedUntil.slice(0, 10)})`
+                            : ""}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="vk-mono-num text-xs text-stone-500">
+                      Qty: {item.availableQtyBase} base · Locked: ₹
+                      {formatPaiseAsRupees(item.lockedCapitalPaise)}
+                    </p>
+                  </div>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={item.isSeasonal ? "secondary" : "outline"}
+                    onClick={() =>
+                      void handleToggleSeasonal(
+                        item.productId,
+                        item.canonicalName,
+                        item.isSeasonal
+                      )
+                    }
+                    className="min-h-[40px] px-3 text-xs"
+                  >
+                    {item.isSeasonal ? "Unsnooze" : `${labels.inventory.seasonalLabel} (30d)`}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* Add Purchase Restock (Bori / Peti) Modal */}
       <Dialog open={purchaseOpen} onOpenChange={setPurchaseOpen}>
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-          <DialogTitle className="text-xl font-bold text-slate-900">
+          <DialogTitle className="text-xl font-extrabold text-stone-950">
             {labels.inventory.addPurchase}
           </DialogTitle>
-          <DialogDescription className="mt-1 text-base text-slate-600">
+          <DialogDescription className="mt-1 text-sm text-stone-600">
             Log bulk bori/peti stock arrival with FEFO batch expiry and supplier payment split.
           </DialogDescription>
 
           <form onSubmit={(e) => void handleSubmitPurchase(e)} className="mt-4 space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">Supplier Name</span>
+                <span className="text-sm font-semibold text-stone-800">Supplier Name</span>
                 <input
                   type="text"
                   maxLength={120}
                   value={supplierName}
                   onChange={(e) => setSupplierName(e.target.value)}
                   placeholder="e.g. Patel Wholesale"
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">Supplier Bill No.</span>
+                <span className="text-sm font-semibold text-stone-800">Supplier Bill No.</span>
                 <input
                   type="text"
                   maxLength={64}
                   value={supplierInvoiceNo}
                   onChange={(e) => setSupplierInvoiceNo(e.target.value)}
                   placeholder="INV-1042"
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
                 />
               </label>
             </div>
 
             {products.length > 0 ? (
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">Select Product</span>
+                <span className="text-sm font-semibold text-stone-800">Select Product</span>
                 <select
                   value={selectedProductId}
                   onChange={(e) => {
@@ -808,7 +865,8 @@ export function InventoryTab({
                     setSelectedProductId(id);
                     const found = products.find((p) => p.id === id);
                     if (found) {
-                      const unitsPerPurchase = Math.max(1, found.conversionFactorBase) / Math.max(1, found.sellUnitBaseQty);
+                      const unitsPerPurchase =
+                        Math.max(1, found.conversionFactorBase) / Math.max(1, found.sellUnitBaseQty);
                       setCostPerUnitRupees(
                         formatPaiseAsRupees(Math.round(found.costPricePaise * unitsPerPurchase))
                       );
@@ -817,11 +875,14 @@ export function InventoryTab({
                       );
                     }
                   }}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-950 focus:border-emerald-700 focus:outline-none"
                 >
                   <option value="">-- Or type new item name below --</option>
                   {products.map((p) => {
-                    const ratio = Math.round((Math.max(1, p.conversionFactorBase) / Math.max(1, p.sellUnitBaseQty)) * 100) / 100;
+                    const ratio =
+                      Math.round(
+                        (Math.max(1, p.conversionFactorBase) / Math.max(1, p.sellUnitBaseQty)) * 100
+                      ) / 100;
                     return (
                       <option key={p.id} value={p.id}>
                         {p.canonicalName} ({p.purchaseUnitName ?? p.sellUnitName} = {ratio} {p.sellUnitName})
@@ -834,21 +895,21 @@ export function InventoryTab({
 
             {!selectedProductId ? (
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">Product Name</span>
+                <span className="text-sm font-semibold text-stone-800">Product Name</span>
                 <input
                   type="text"
                   required={!selectedProductId}
                   value={customProductName}
                   onChange={(e) => setCustomProductName(e.target.value)}
                   placeholder="e.g. Toor Dal (30kg Bori)"
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
                 />
               </label>
             ) : null}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">Qty (Units)</span>
+                <span className="text-sm font-semibold text-stone-800">Qty (Units)</span>
                 <input
                   type="number"
                   min={0.01}
@@ -856,11 +917,11 @@ export function InventoryTab({
                   required
                   value={qtyPurchaseUnits}
                   onChange={(e) => setQtyPurchaseUnits(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-base font-semibold text-slate-900 tabular-nums"
+                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">Cost / Unit (₹)</span>
+                <span className="text-sm font-semibold text-stone-800">Cost / Unit (₹)</span>
                 <input
                   type="number"
                   min={0}
@@ -868,89 +929,89 @@ export function InventoryTab({
                   required
                   value={costPerUnitRupees}
                   onChange={(e) => setCostPerUnitRupees(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-base font-semibold text-slate-900 tabular-nums"
+                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">MRP / Unit (₹)</span>
+                <span className="text-sm font-semibold text-stone-800">MRP / Unit (₹)</span>
                 <input
                   type="number"
                   min={0}
                   step="0.01"
                   value={mrpPerUnitRupees}
                   onChange={(e) => setMrpPerUnitRupees(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-base font-semibold text-slate-900 tabular-nums"
+                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">Batch No. (Optional)</span>
+                <span className="text-sm font-semibold text-stone-800">Batch No. (Optional)</span>
                 <input
                   type="text"
                   maxLength={64}
                   value={batchNo}
                   onChange={(e) => setBatchNo(e.target.value)}
                   placeholder="B-302"
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base text-slate-900"
+                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">Expiry Date (Optional)</span>
+                <span className="text-sm font-semibold text-stone-800">Expiry Date (Optional)</span>
                 <input
                   type="date"
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 text-base text-slate-900"
+                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="block space-y-1">
-                <span className="text-sm font-medium text-slate-700">Cash Paid (₹)</span>
+                <span className="text-xs font-semibold text-stone-700">Cash Paid (₹)</span>
                 <input
                   type="number"
                   min={0}
                   step="0.01"
                   value={cashPaidRupees}
                   onChange={(e) => setCashPaidRupees(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-base font-semibold text-slate-900 tabular-nums"
+                  className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-sm font-medium text-slate-700">UPI Paid (₹)</span>
+                <span className="text-xs font-semibold text-stone-700">UPI Paid (₹)</span>
                 <input
                   type="number"
                   min={0}
                   step="0.01"
                   value={upiPaidRupees}
                   onChange={(e) => setUpiPaidRupees(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-base font-semibold text-slate-900 tabular-nums"
+                  className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-sm font-medium text-slate-700">Supplier Credit (₹)</span>
+                <span className="text-xs font-semibold text-stone-700">Supplier Credit (₹)</span>
                 <input
                   type="number"
                   min={0}
                   step="0.01"
                   value={creditRupees}
                   onChange={(e) => setCreditRupees(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-base font-semibold text-slate-900 tabular-nums"
+                  className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
                 />
               </label>
             </div>
 
-            <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2">
+            <label className="flex min-h-[46px] cursor-pointer items-center gap-3 rounded-xl border border-stone-200 bg-[#F7F6F2] px-3.5 py-2">
               <input
                 type="checkbox"
                 checked={resetLooseBin}
                 onChange={(e) => setResetLooseBin(e.target.checked)}
-                className="h-5 w-5 rounded border-slate-300 accent-emerald-600"
+                className="h-5 w-5 rounded border-stone-300 accent-emerald-700"
               />
-              <span className="text-base font-medium text-slate-800">
+              <span className="text-sm font-semibold text-stone-800">
                 Reset Loose Bin freshness timer on restock
               </span>
             </label>
@@ -960,7 +1021,7 @@ export function InventoryTab({
               disabled={isSavingPurchase}
               className="min-h-[48px] w-full text-base"
             >
-              <PackagePlus className="h-5 w-5" aria-hidden="true" />
+              <PackagePlus className="h-4 w-4" aria-hidden="true" />
               {isSavingPurchase ? "Saving..." : "Save Purchase Restock"}
             </Button>
           </form>
