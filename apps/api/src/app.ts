@@ -3,15 +3,10 @@ import rateLimit from "@fastify/rate-limit";
 import swagger from "@fastify/swagger";
 import scalarApiReference from "@scalar/fastify-api-reference";
 import { createDb } from "@voicekhata/db";
-import {
-  getCatalogForPreset,
-  HealthResponseSchema,
-  parseSandboxUtterance,
-  SandboxParseRequestSchema,
-  StorePresetSchema
-} from "@voicekhata/shared";
+import { HealthResponseSchema } from "@voicekhata/shared";
 import Fastify from "fastify";
 import { createGeminiClient } from "./modules/voice/gemini-client.js";
+import { registerVoiceRoutes } from "./modules/voice/voice.routes.js";
 
 export interface BuildAppOptions {
   allowedOrigin?: string;
@@ -112,77 +107,10 @@ export async function buildApp(options: BuildAppOptions = {}) {
     }
   );
 
-  app.get(
-    "/api/v1/catalog/presets",
-    {
-      schema: {
-        tags: ["Catalog"],
-        summary: "List seeded Indian SKUs for a store preset",
-        querystring: {
-          type: "object",
-          properties: {
-            preset: {
-              type: "string",
-              enum: StorePresetSchema.options,
-              default: "kirana"
-            }
-          }
-        }
-      }
-    },
-    async (request, reply) => {
-      const query = request.query as { preset?: string };
-      const parsed = StorePresetSchema.safeParse(query.preset ?? "kirana");
-      if (!parsed.success) {
-        return reply.status(400).send({ error: "Invalid store preset", issues: parsed.error.issues });
-      }
-      return {
-        preset: parsed.data,
-        items: getCatalogForPreset(parsed.data)
-      };
-    }
-  );
-
-  app.post(
-    "/api/v1/sandbox/parse",
-    {
-      schema: {
-        tags: ["Voice Sandbox"],
-        summary: "Parse code-mixed Hinglish command into staged TransactionDraft",
-        body: {
-          type: "object",
-          required: ["transcript"],
-          properties: {
-            transcript: {
-              type: "string",
-              examples: ["Ramesh ko 2 kilo chawal, 1 litre doodh, 100 rupaye jama, baaki mahine ke end mein"]
-            },
-            preset: {
-              type: "string",
-              enum: StorePresetSchema.options,
-              default: "kirana"
-            },
-            activeResult: {
-              type: ["object", "null"],
-              additionalProperties: true,
-              description: "Optional active Draft Card snapshot for in-place CORRECTION commands"
-            }
-          }
-        }
-      }
-    },
-    async (request, reply) => {
-      const parsed = SandboxParseRequestSchema.safeParse(request.body);
-      if (!parsed.success) {
-        return reply.status(400).send({ error: "Invalid request body", issues: parsed.error.issues });
-      }
-      return parseSandboxUtterance(
-        parsed.data.transcript,
-        parsed.data.preset,
-        parsed.data.activeResult ?? undefined
-      );
-    }
-  );
+  // Voice module plugin (teammate non-voice modules register cleanly alongside this)
+  await app.register(async (instance) => {
+    await registerVoiceRoutes(instance, { dbHandle, geminiClient });
+  });
 
   return app;
 }

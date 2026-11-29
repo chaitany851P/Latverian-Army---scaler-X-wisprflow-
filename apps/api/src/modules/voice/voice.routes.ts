@@ -1,0 +1,240 @@
+import {
+  buildEnglishSummary,
+  formatPaiseAsRupees,
+  parseSandboxUtterance,
+  STARTER_CUSTOMERS,
+  STARTER_CATALOG,
+  type SandboxParseResult,
+  type SeedCustomer,
+  type SeedSku,
+  type StorePreset
+} from "@voicekhata/shared";
+import type { GoogleGenAI } from "@google/genai";
+import type { DbHandle } from "@voicekhata/db";
+import type { FastifyInstance } from "fastify";
+import { getCatalogForPreset, SandboxParseRequestSchema, StorePresetSchema, VoiceParseRequestSchema } from "@voicekhata/shared";
+import { retrieveShopVoiceCandidates } from "./candidate-retriever.js";
+import { extractVoiceDraftWithGemini } from "./gemini-extractor.js";
+import { transcribeAudioWithSarvam, VoiceAsrError } from "./sarvam-client.js";
+
+export interface VoiceRoutesDeps {
+  dbHandle: DbHandle | null;
+  geminiClient: GoogleGenAI | null;
+  geminiExtractor?: typeof extractVoiceDraftWithGemini;
+  sarvamTranscriber?: typeof transcribeAudioWithSarvam;
+}
+
+export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoutesDeps): Promise<void> {
+  const runGemini = deps.geminiExtractor ?? extractVoiceDraftWithGemini;
+  const runSarvam = deps.sarvamTranscriber ?? transcribeAudioWithSarvam;
+
+  app.get(
+    "/api/v1/catalog/presets",
+    {
+      schema: {
+        tags: ["Catalog"],
+        summary: "List seeded Indian SKUs for a store preset",
+        querystring: {
+          type: "object",
+          properties: {
+            preset: {
+              type: "string",
+              enum: StorePresetSchema.options,
+              default: "kirana"
+            }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      const query = request.query as { preset?: string };
+      const parsed = StorePresetSchema.safeParse(query.preset ?? "kirana");
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid store preset", issues: parsed.error.issues });
+      }
+      return {
+        preset: parsed.data,
+        items: getCatalogForPreset(parsed.data)
+      };
+    }
+  );
+
+  app.post(
+    "/api/v1/sandbox/parse",
+    {
+      schema: {
+        tags: ["Voice Sandbox"],
+        summary: "Parse code-mixed Hinglish command into staged TransactionDraft",
+        body: {
+          type: "object",
+          required: ["transcript"],
+          properties: {
+            transcript: {
+              type: "string",
+              examples: ["Ramesh ko 2 kilo chawal, 1 litre doodh, 100 rupaye jama, baaki mahine ke end mein"]
+            },
+            preset: {
+              type: "string",
+              enum: StorePresetSchema.options,
+              default: "kirana"
+            },
+            activeResult: {
+              type: ["object", "null"],
+              additionalProperties: true,
+              description: "Optional active Draft Card snapshot for in-place CORRECTION commands"
+            }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      const parsed = SandboxParseRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid request body", issues: parsed.error.issues });
+      }
+      const context =
+        parsed.data.catalog || parsed.data.customers
+          ? {
+              ...(parsed.data.catalog ? { catalog: parsed.data.catalog } : {}),
+              ...(parsed.data.customers ? { customers: parsed.data.customers } : {})
+            }
+          : undefined;
+      return parseSandboxUtterance(
+        parsed.data.transcript,
+        parsed.data.preset,
+        parsed.data.activeResult ?? undefined,
+        context
+      );
+    }
+  );
+
+  app.post(
+    "/api/v1/voice/parse",
+    {
+      schema: {
+        tags: ["Voice"],
+        summary: "Full voice pipeline: optional Sarvam ASR -> pg_trgm candidates -> deterministic + Gemini extraction",
+        body: {
+          type: "object",
+          properties: {
+            transcript: { type: "string" },
+            audioBase64: { type: "string" },
+            mimeType: { type: "string", default: "audio/webm" },
+            durationMs: { type: "number" },
+            languageCode: { type: "string", default: "unknown" },
+            shopId: { type: "string" },
+            preset: { type: "string", enum: StorePresetSchema.options, default: "kirana" },
+            activeResult: { type: ["object", "null"], additionalProperties: true }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      const parsed = VoiceParseRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid voice parse request", issues: parsed.error.issues });
+      }
+
+      const payload = parsed.data;
+      let transcriptText = payload.transcript?.trim() ?? "";
+
+      // Step 1: Transcribe audio via Sarvam when transcript isn't already supplied
+      if (!transcriptText && payload.audioBase64) {
+        try {
+          const asr = await runSarvam({
+            audioBase64: payload.audioBase64,
+            mimeType: payload.mimeType,
+            languageCode: payload.languageCode,
+            ...(payload.durationMs !== undefined ? { durationMs: payload.durationMs } : {})
+          });
+          transcriptText = asr.transcript;
+        } catch (err) {
+          if (err instanceof VoiceAsrError) {
+            return reply.status(err.statusCode).send({ error: err.message, code: err.code });
+          }
+          return reply.status(502).send({ error: "Speech transcription failed", code: "ASR_FAILED" });
+        }
+      }
+
+      // Guard ultra-short noise even on text+durationMs submissions
+      if (payload.durationMs !== undefined && payload.durationMs < 500 && !transcriptText) {
+        return reply.status(400).send({
+          error: "Audio clip under 0.5s; speak clearly and retry.",
+          code: "AUDIO_TOO_SHORT"
+        });
+      }
+
+      // Step 2: Retrieve shop candidates from PostgreSQL pg_trgm when shopId + DB are available
+      let effectiveCatalog: SeedSku[] | undefined = payload.catalog;
+      let effectiveCustomers: SeedCustomer[] | undefined = payload.customers;
+      if (!effectiveCatalog && payload.shopId && deps.dbHandle) {
+        try {
+          const retrieved = await retrieveShopVoiceCandidates(
+            deps.dbHandle,
+            payload.shopId,
+            transcriptText,
+            payload.preset
+          );
+          if (retrieved && retrieved.catalog.length > 0) {
+            effectiveCatalog = retrieved.catalog;
+            effectiveCustomers = retrieved.customers;
+          }
+        } catch {
+          // Non-fatal fallback to preset seed / injected cache
+        }
+      }
+
+      const context =
+        effectiveCatalog || effectiveCustomers
+          ? {
+              ...(effectiveCatalog ? { catalog: effectiveCatalog } : {}),
+              ...(effectiveCustomers ? { customers: effectiveCustomers } : {})
+            }
+          : undefined;
+
+      // Step 3: Run deterministic multilingual extraction first
+      const deterministic = parseSandboxUtterance(
+        transcriptText,
+        payload.preset,
+        payload.activeResult ?? undefined,
+        context
+      );
+
+      // Step 4: Upgrade complex/unmatched non-correction/non-query utterances via Gemini Flash if configured
+      const shouldTryGemini =
+        deps.geminiClient !== null &&
+        deterministic.draft.intent === "SALE" &&
+        !deterministic.draft.voiceAction &&
+        deterministic.draft.items.length === 0;
+
+      if (shouldTryGemini && deps.geminiClient) {
+        const aiResult = await runGemini({
+          client: deps.geminiClient,
+          transcript: transcriptText,
+          preset: payload.preset,
+          catalog: effectiveCatalog ?? getCatalogForPreset(payload.preset),
+          customers: effectiveCustomers ?? STARTER_CUSTOMERS
+        });
+        if (aiResult && (aiResult.draft.items.length > 0 || aiResult.draft.intent !== "SALE")) {
+          return {
+            ...aiResult,
+            engine: "gemini" as const
+          };
+        }
+      }
+
+      return {
+        ...deterministic,
+        engine: "deterministic" as const
+      };
+    }
+  );
+}
+
+export function buildVoiceFallbackSummary(result: SandboxParseResult): string {
+  return result.englishSummary || `${buildEnglishSummary(result.draft, result.subtotalPaise)} (₹${formatPaiseAsRupees(result.subtotalPaise)})`;
+}
+
+export function getDefaultVoiceSeed(): { catalog: SeedSku[]; customers: SeedCustomer[]; preset: StorePreset } {
+  return { catalog: STARTER_CATALOG, customers: STARTER_CUSTOMERS, preset: "kirana" };
+}

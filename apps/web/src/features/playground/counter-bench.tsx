@@ -6,6 +6,7 @@ import {
   getCatalogForPreset,
   parseSandboxUtterance,
   rupeesToPaise,
+  splitMrpInclusiveTax,
   StorePresetSchema,
   type SandboxParseResult,
   type SeedCustomer,
@@ -29,6 +30,11 @@ import { getSpeechRecognitionConstructor, type BrowserSpeechRecognition } from "
 import { generateUpiQrDataUrl } from "../../lib/upi-qr";
 import { getLocaleConfig, SUPPORTED_LOCALES, type AppLocale } from "../../messages/translations";
 import { BillPreviewDialog } from "./bill-preview-dialog";
+import type {
+  CounterActiveCartBridge,
+  CounterBenchProps,
+  QuickTapSkuInput
+} from "./counter-bench.types";
 
 const emptySubscribe = () => () => {};
 
@@ -50,17 +56,33 @@ const SAMPLE_UTTERANCES = [
   "Nahi 2 nahi 1 kilo"
 ];
 
-export function CounterBench() {
+export function CounterBench(props: CounterBenchProps = {}) {
+  const mode = props.mode ?? "standalone";
+  const shopContext = props.shopContext;
+  const injectedCatalogContext = props.injectedCatalogContext;
+  const workspaceStorageKey = shopContext ? `workspace:${shopContext.shopId}` : "workspace";
+
   const isHydrated = useSyncExternalStore(
     emptySubscribe,
     () => true,
     () => false
   );
   const t = useTranslations("app");
-  const [locale, setLocale] = useState<AppLocale>("hi");
+  const [internalLocale, setInternalLocale] = useState<AppLocale>("hi");
+  const locale = props.locale ?? internalLocale;
+  const handleSelectLocale = useCallback(
+    (next: AppLocale) => {
+      if (props.onLocaleChange) {
+        props.onLocaleChange(next);
+      } else {
+        setInternalLocale(next);
+      }
+    },
+    [props]
+  );
   const localeCfg = getLocaleConfig(locale);
 
-  const [preset, setPreset] = useState<StorePreset>("kirana");
+  const [preset, setPreset] = useState<StorePreset>(shopContext?.preset ?? "kirana");
   const [carts, setCarts] = useState<HoldCartState[]>(() => {
     const initialSample = SAMPLE_UTTERANCES[0] ?? "";
     const initialParsed = parseSandboxUtterance(initialSample, "kirana");
@@ -93,6 +115,9 @@ export function CounterBench() {
   const [apiHealth, setApiHealth] = useState<string>("Not checked yet");
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaChunksRef = useRef<Blob[]>([]);
+  const listenStartedAtRef = useRef<number>(0);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -120,9 +145,10 @@ export function CounterBench() {
 
   useEffect(() => {
     let cancelled = false;
+    hasLoadedHoldWorkspaceRef.current = false;
     const restoreWorkspace = async () => {
       try {
-        const saved = await offlineCounterDb.holdCarts.get("workspace");
+        const saved = await offlineCounterDb.holdCarts.get(workspaceStorageKey);
         if (!cancelled && saved && saved.carts.length > 0) {
           setPreset(saved.preset);
           setCarts(saved.carts);
@@ -143,13 +169,13 @@ export function CounterBench() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [workspaceStorageKey]);
 
   useEffect(() => {
     if (!hasLoadedHoldWorkspaceRef.current) return;
     void offlineCounterDb.holdCarts
       .put({
-        id: "workspace",
+        id: workspaceStorageKey,
         preset,
         activeCartId,
         carts,
@@ -158,7 +184,7 @@ export function CounterBench() {
       .catch(() => {
         // Ignore IndexedDB quota/storage errors so live billing stays unblocked
       });
-  }, [carts, activeCartId, preset]);
+  }, [carts, activeCartId, preset, workspaceStorageKey]);
 
   const stopAudioMonitor = useCallback(() => {
     if (rafRef.current !== null) {
@@ -181,9 +207,76 @@ export function CounterBench() {
   useEffect(() => {
     return () => {
       recognitionRef.current?.stop();
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
       stopAudioMonitor();
     };
   }, [stopAudioMonitor]);
+
+  const applyParsedResult = useCallback(
+    (textToParse: string, data: SandboxParseResult, source: "api" | "browser") => {
+      if (data.draft.voiceAction === "HOLD_NEW_CART") {
+        const nextNum = carts.length + 1;
+        const newId = `cart-${nextNum}`;
+        setCarts((prev) => [
+          ...prev,
+          {
+            id: newId,
+            label: `Cart ${nextNum}`,
+            transcript: "",
+            parsed: null,
+            selectedCustomer: null,
+            dueDateIso: getMonthEndIsoDate(),
+            source: null
+          }
+        ]);
+        setActiveCartId(newId);
+        setSpeechStatus("Voice command: parked active cart and opened a new cart.");
+        return;
+      }
+
+      if (data.draft.voiceAction === "CONFIRM_DRAFT") {
+        if (data.draft.ambiguousFields.length > 0 && activeCartRef.current.selectedCustomer === null) {
+          setSpeechStatus("Select an unambiguous item or customer chip before confirming.");
+          return;
+        }
+        const curr = activeCartRef.current;
+        const customer =
+          curr.selectedCustomer ??
+          (data.candidateCustomers.length === 1 ? data.candidateCustomers[0] : null);
+        const bill = buildGeneratedBill({
+          preset,
+          dueDateIso: curr.dueDateIso,
+          ...(customer
+            ? { customerName: customer.displayName, previousBalancePaise: customer.previousBalancePaise }
+            : {}),
+          subtotalPaise: data.subtotalPaise,
+          taxPaise: data.taxPaise,
+          englishSummary: data.englishSummary,
+          draft: data.draft
+        });
+        setPreviewIsFromOffline(false);
+        setPreviewBill(bill);
+        setSpeechStatus("Voice confirmation matched: review bill to finalize.");
+        return;
+      }
+
+      updateActiveCart((prev) => ({
+        ...prev,
+        transcript: textToParse,
+        parsed: data,
+        selectedCustomer: data.draft.customerId
+          ? (data.candidateCustomers.find((c) => c.customerId === data.draft.customerId) ??
+            prev.selectedCustomer)
+          : data.candidateCustomers.length === 1
+            ? (data.candidateCustomers[0] ?? null)
+            : null,
+        source
+      }));
+    },
+    [carts.length, preset, updateActiveCart]
+  );
 
   const runParse = useCallback(
     async (
@@ -194,77 +287,61 @@ export function CounterBench() {
       const currentParsed = options?.skipActiveContext ? null : (activeCartRef.current?.parsed ?? null);
       setIsParsing(true);
       try {
-        const res = await fetch(`${API_URL}/api/v1/sandbox/parse`, {
+        const res = await fetch(`${API_URL}/api/v1/voice/parse`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             transcript: textToParse,
             preset: targetPreset,
-            ...(currentParsed ? { activeResult: currentParsed } : {})
+            languageCode: localeCfg.speechLang,
+            ...(shopContext?.shopId ? { shopId: shopContext.shopId } : {}),
+            ...(currentParsed ? { activeResult: currentParsed } : {}),
+            ...(injectedCatalogContext?.catalog ? { catalog: injectedCatalogContext.catalog } : {}),
+            ...(injectedCatalogContext?.customers ? { customers: injectedCatalogContext.customers } : {})
           })
         });
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
         const data = (await res.json()) as SandboxParseResult;
-        updateActiveCart((prev) => ({
-          ...prev,
-          transcript: textToParse,
-          parsed: data,
-          selectedCustomer: data.draft.customerId
-            ? (data.candidateCustomers.find((c) => c.customerId === data.draft.customerId) ??
-              prev.selectedCustomer)
-            : data.candidateCustomers.length === 1
-              ? (data.candidateCustomers[0] ?? null)
-              : null,
-          source: "api"
-        }));
+        applyParsedResult(textToParse, data, "api");
       } catch {
         const localData = parseSandboxUtterance(
           textToParse,
           targetPreset,
-          currentParsed ?? undefined
+          currentParsed ?? undefined,
+          injectedCatalogContext
         );
-        updateActiveCart((prev) => ({
-          ...prev,
-          transcript: textToParse,
-          parsed: localData,
-          selectedCustomer: localData.draft.customerId
-            ? (localData.candidateCustomers.find((c) => c.customerId === localData.draft.customerId) ??
-              prev.selectedCustomer)
-            : localData.candidateCustomers.length === 1
-              ? (localData.candidateCustomers[0] ?? null)
-              : null,
-          source: "browser"
-        }));
+        applyParsedResult(textToParse, localData, "browser");
       } finally {
         setIsParsing(false);
       }
     },
-    [updateActiveCart]
+    [applyParsedResult, injectedCatalogContext, localeCfg.speechLang, shopContext?.shopId]
   );
 
   const toggleMic = async () => {
     if (isListening) {
       recognitionRef.current?.stop();
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
       stopAudioMonitor();
       setIsListening(false);
       return;
     }
 
     const SpeechCtor = getSpeechRecognitionConstructor();
-    if (!SpeechCtor) {
-      setSpeechStatus("Browser SpeechRecognition unavailable here; use Wispr Flow or type directly.");
-      return;
-    }
-
     setSpeechStatus(null);
+    listenStartedAtRef.current = Date.now();
+
+    let micStream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = micStream;
       const ctx = new AudioContext();
       audioCtxRef.current = ctx;
-      const source = ctx.createMediaStreamSource(stream);
+      const source = ctx.createMediaStreamSource(micStream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       source.connect(analyser);
@@ -284,33 +361,110 @@ export function CounterBench() {
       tick();
     } catch {
       setSpeechStatus("Microphone permission denied or no audio device detected.");
+      if (!SpeechCtor) {
+        return;
+      }
     }
 
-    const rec = new SpeechCtor();
-    rec.lang = localeCfg.speechLang;
-    rec.interimResults = true;
-    rec.continuous = false;
-    rec.onresult = (event) => {
-      const last = event.results[event.results.length - 1];
-      if (!last) return;
-      const transcriptText = last[0]?.transcript ?? "";
-      updateActiveCart((prev) => ({ ...prev, transcript: transcriptText }));
-      if (last.isFinal) {
-        void runParse(transcriptText, preset);
+    if (SpeechCtor) {
+      const rec = new SpeechCtor();
+      rec.lang = localeCfg.speechLang;
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.onresult = (event) => {
+        const last = event.results[event.results.length - 1];
+        if (!last) return;
+        const transcriptText = last[0]?.transcript ?? "";
+        updateActiveCart((prev) => ({ ...prev, transcript: transcriptText }));
+        if (last.isFinal) {
+          const elapsedMs = Date.now() - listenStartedAtRef.current;
+          if (!transcriptText.trim() || (elapsedMs < 500 && transcriptText.trim().length < 3)) {
+            setSpeechStatus("Clip under 0.5s or unclear — hold mic slightly longer and speak.");
+            return;
+          }
+          void runParse(transcriptText, preset);
+        }
+      };
+      rec.onerror = (ev) => {
+        setSpeechStatus(`Mic error: ${ev.error}`);
+        setIsListening(false);
+        stopAudioMonitor();
+      };
+      rec.onend = () => {
+        setIsListening(false);
+        stopAudioMonitor();
+      };
+      recognitionRef.current = rec;
+      rec.start();
+      setIsListening(true);
+      return;
+    }
+
+    // MediaRecorder -> Sarvam ASR backend fallback when browser Web Speech API is unavailable
+    if (typeof MediaRecorder !== "undefined" && micStream) {
+      try {
+        const recorder = new MediaRecorder(micStream);
+        mediaChunksRef.current = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) {
+            mediaChunksRef.current.push(ev.data);
+          }
+        };
+        recorder.onstop = async () => {
+          const durationMs = Date.now() - listenStartedAtRef.current;
+          if (durationMs < 500) {
+            setSpeechStatus("Audio clip under 0.5s — skipped noisy tap.");
+            return;
+          }
+          const blob = new Blob(mediaChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          let bin = "";
+          for (let i = 0; i < bytes.length; i += 1) {
+            bin += String.fromCharCode(bytes[i] ?? 0);
+          }
+          const audioBase64 = btoa(bin);
+          setIsParsing(true);
+          try {
+            const currentParsed = activeCartRef.current?.parsed ?? null;
+            const res = await fetch(`${API_URL}/api/v1/voice/parse`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                audioBase64,
+                mimeType: blob.type || "audio/webm",
+                durationMs,
+                languageCode: localeCfg.speechLang,
+                preset,
+                ...(shopContext?.shopId ? { shopId: shopContext.shopId } : {}),
+                ...(currentParsed ? { activeResult: currentParsed } : {})
+              })
+            });
+            if (!res.ok) {
+              const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+              setSpeechStatus(
+                errJson.error ??
+                  "Server ASR unavailable (set SARVAM_API_KEY in .env) — use Chrome, Wispr Flow, or typing."
+              );
+              return;
+            }
+            const parsedJson = (await res.json()) as SandboxParseResult;
+            applyParsedResult(parsedJson.draft.rawTranscript, parsedJson, "api");
+          } catch {
+            setSpeechStatus("Unable to reach ASR server — type or paste via Wispr Flow directly.");
+          } finally {
+            setIsParsing(false);
+          }
+        };
+        mediaRecorderRef.current = recorder;
+        recorder.start();
+        setIsListening(true);
+        return;
+      } catch {
+        stopAudioMonitor();
       }
-    };
-    rec.onerror = (ev) => {
-      setSpeechStatus(`Mic error: ${ev.error}`);
-      setIsListening(false);
-      stopAudioMonitor();
-    };
-    rec.onend = () => {
-      setIsListening(false);
-      stopAudioMonitor();
-    };
-    recognitionRef.current = rec;
-    rec.start();
-    setIsListening(true);
+    }
+
+    setSpeechStatus("Browser SpeechRecognition unavailable here; use Wispr Flow or type directly.");
   };
 
   const handleHoldNewCart = () => {
@@ -438,6 +592,7 @@ export function CounterBench() {
 
     await offlineCounterDb.pendingDrafts.add(record);
     await loadOfflineDrafts();
+    props.onOfflineQueueChanged?.();
     setSaveNotice(
       billOverride
         ? `Saved ${billOverride.billNumber} to Offline Queue (Dexie).`
@@ -519,12 +674,119 @@ export function CounterBench() {
       : 10000;
     const amountRupees = formatPaiseAsRupees(Math.max(100, payablePaise));
     const dataUrl = await generateUpiQrDataUrl({
-      vpa: "voicekhata-demo@upi",
-      payeeName: "VoiceKhata Demo Store",
+      vpa: shopContext?.upiVpa ?? "voicekhata-demo@upi",
+      payeeName: shopContext?.shopName ?? "VoiceKhata Demo Store",
       amountRupees,
       note: "Counter Bill"
     });
     setQrUrl(dataUrl);
+  };
+
+  const addQuickTapItem = useCallback(
+    (sku: QuickTapSkuInput) => {
+      updateActiveCart((prev) => {
+        const baseResult: SandboxParseResult = prev.parsed ?? {
+          draft: {
+            intent: "SALE",
+            rawTranscript: prev.transcript,
+            items: [],
+            paymentSplit: { cashPaise: 0, upiPaise: 0, udhaarPaise: 0 },
+            needsConfirmation: true,
+            ambiguousFields: []
+          },
+          normalizedTranscript: "",
+          englishSummary: "",
+          subtotalPaise: 0,
+          taxPaise: 0,
+          candidateCustomers: [],
+          candidateSkus: [],
+          warnings: []
+        };
+        const baseStepQty = sku.skuType === "loose" ? Math.max(1, sku.baseMultiplier) : 1;
+        const nextItems = [...baseResult.draft.items];
+        const existingIdx = nextItems.findIndex((i) => i.skuId === sku.skuId);
+        if (existingIdx >= 0) {
+          const existing = nextItems[existingIdx]!;
+          const nextQty = existing.quantityBase + baseStepQty;
+          nextItems[existingIdx] = {
+            ...existing,
+            quantityBase: nextQty,
+            lineTotalPaise: Math.max(0, Math.round((nextQty * existing.unitPricePaise) / baseStepQty))
+          };
+        } else {
+          nextItems.push({
+            skuId: sku.skuId,
+            canonicalName: sku.canonicalName,
+            quantityBase: baseStepQty,
+            unitLabel: sku.unitLabel,
+            unitPricePaise: sku.sellPricePaise,
+            lineTotalPaise: sku.sellPricePaise,
+            confidence: 1,
+            baseMultiplier: baseStepQty,
+            gstPercent: sku.gstPercent
+          });
+        }
+        const nextSubtotal = nextItems.reduce((sum, i) => sum + i.lineTotalPaise, 0);
+        const nextTax = nextItems.reduce((sum, i) => {
+          const rate = i.gstPercent ?? sku.gstPercent;
+          return sum + splitMrpInclusiveTax(i.lineTotalPaise, rate).taxPaise;
+        }, 0);
+        const origCash = baseResult.draft.paymentSplit.cashPaise;
+        const origUpi = baseResult.draft.paymentSplit.upiPaise;
+        const origUdhaar = baseResult.draft.paymentSplit.udhaarPaise;
+        const nextCash = origUpi === 0 && origUdhaar === 0 ? nextSubtotal : origCash;
+        const nextUdhaar = Math.max(0, nextSubtotal - nextCash - origUpi);
+        const nextDraft = {
+          ...baseResult.draft,
+          intent: "SALE" as const,
+          items: nextItems,
+          ambiguousFields: baseResult.draft.ambiguousFields.filter((f) => f !== "items"),
+          paymentSplit: { cashPaise: nextCash, upiPaise: origUpi, udhaarPaise: nextUdhaar }
+        };
+        return {
+          ...prev,
+          parsed: {
+            ...baseResult,
+            draft: nextDraft,
+            subtotalPaise: nextSubtotal,
+            taxPaise: nextTax,
+            englishSummary: buildEnglishSummary(nextDraft, nextSubtotal),
+            warnings: baseResult.warnings.filter((w) => !w.startsWith("No catalog SKU matched"))
+          },
+          source: prev.source ?? "browser"
+        };
+      });
+    },
+    [updateActiveCart]
+  );
+
+  const markCommittedAndReset = useCallback(
+    (notice: string) => {
+      updateActiveCart((prev) => ({
+        ...prev,
+        transcript: "",
+        parsed: null,
+        selectedCustomer: null,
+        dueDateIso: getMonthEndIsoDate(),
+        source: null
+      }));
+      setSaveNotice(notice);
+      setTimeout(() => setSaveNotice(null), 3500);
+    },
+    [updateActiveCart]
+  );
+
+  const bridge: CounterActiveCartBridge = {
+    activeCartId: activeCart.id,
+    transcript: activeCart.transcript,
+    dueDateIso: activeCart.dueDateIso,
+    parsed: activeCart.parsed,
+    selectedCustomer: activeCart.selectedCustomer,
+    isListening,
+    isParsing,
+    addQuickTapItem,
+    runVoiceText: async (text) => runParse(text, preset),
+    markCommittedAndReset
   };
 
   const handleCheckApiHealth = async () => {
@@ -556,67 +818,70 @@ export function CounterBench() {
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8" suppressHydrationWarning>
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("title")}</h1>
-          <p className="text-sm text-slate-600">{localeCfg.ui.subtitle}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 h-10">
-            <Languages className="h-4 w-4 text-slate-600" />
+      {mode === "standalone" ? (
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("title")}</h1>
+            <p className="text-sm text-slate-600">{localeCfg.ui.subtitle}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 h-10">
+              <Languages className="h-4 w-4 text-slate-600" />
+              <select
+                aria-label="App and voice language"
+                value={locale}
+                onChange={(e) => {
+                  handleSelectLocale(e.target.value as AppLocale);
+                }}
+                className="bg-transparent text-sm font-medium focus:outline-none"
+              >
+                {SUPPORTED_LOCALES.map((loc) => (
+                  <option key={loc.code} value={loc.code}>
+                    {loc.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <select
-              aria-label="App and voice language"
-              value={locale}
+              aria-label="Store preset"
+              value={preset}
               onChange={(e) => {
-                const next = e.target.value as AppLocale;
-                setLocale(next);
+                const nextPreset = e.target.value as StorePreset;
+                setPreset(nextPreset);
+                if (activeCart.transcript.trim()) {
+                  void runParse(activeCart.transcript, nextPreset);
+                }
               }}
-              className="bg-transparent text-sm font-medium focus:outline-none"
+              className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium"
             >
-              {SUPPORTED_LOCALES.map((loc) => (
-                <option key={loc.code} value={loc.code}>
-                  {loc.label}
+              {StorePresetSchema.options.map((p) => (
+                <option key={p} value={p}>
+                  {PRESET_LABELS[p]}
                 </option>
               ))}
             </select>
+            <a
+              href={`${API_URL}/reference/`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
+            >
+              Scalar API Docs <ExternalLink className="h-3.5 w-3.5" />
+            </a>
           </div>
-          <select
-            aria-label="Store preset"
-            value={preset}
-            onChange={(e) => {
-              const nextPreset = e.target.value as StorePreset;
-              setPreset(nextPreset);
-              if (activeCart.transcript.trim()) {
-                void runParse(activeCart.transcript, nextPreset);
-              }
-            }}
-            className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium"
-          >
-            {StorePresetSchema.options.map((p) => (
-              <option key={p} value={p}>
-                {PRESET_LABELS[p]}
-              </option>
-            ))}
-          </select>
-          <a
-            href={`${API_URL}/reference/`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
-          >
-            Scalar API Docs <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        </div>
-      </header>
+        </header>
+      ) : null}
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "counter" | "offline" | "catalog")} className="w-full">
-        <TabsList>
-          <TabsTrigger value="counter">{localeCfg.ui.counterTab}</TabsTrigger>
-          <TabsTrigger value="offline">
-            {localeCfg.ui.offlineTab} ({offlineDrafts.length})
-          </TabsTrigger>
-          <TabsTrigger value="catalog">{localeCfg.ui.catalogTab}</TabsTrigger>
-        </TabsList>
+      <Tabs value={mode === "embedded" ? "counter" : activeTab} onValueChange={(v) => setActiveTab(v as "counter" | "offline" | "catalog")} className="w-full">
+        {mode === "standalone" ? (
+          <TabsList>
+            <TabsTrigger value="counter">{localeCfg.ui.counterTab}</TabsTrigger>
+            <TabsTrigger value="offline">
+              {localeCfg.ui.offlineTab} ({offlineDrafts.length})
+            </TabsTrigger>
+            <TabsTrigger value="catalog">{localeCfg.ui.catalogTab}</TabsTrigger>
+          </TabsList>
+        ) : null}
 
         <TabsContent value="counter" className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -710,6 +975,8 @@ export function CounterBench() {
             </div>
           </section>
 
+          {props.slots?.quickTapCatalog?.(bridge)}
+
           {parsed ? (
             <section
               className={`rounded-2xl border-2 bg-white p-5 shadow-xs space-y-4 ${
@@ -769,6 +1036,10 @@ export function CounterBench() {
                   </div>
                 </div>
               ) : null}
+
+              {props.slots?.customerRiskBanner?.(resolvedCustomer, parsed.draft.paymentSplit.udhaarPaise)}
+              {parsed.draft.intent === "QUERY" ? props.slots?.queryResultCard?.(bridge) : null}
+              {parsed.draft.intent === "EXPENSE" ? props.slots?.expenseConfirmCard?.(bridge) : null}
 
               {parsed.draft.items.length > 0 ? (
                 <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
@@ -957,6 +1228,7 @@ export function CounterBench() {
               ) : null}
 
               <div className="flex flex-wrap gap-2">
+                {props.slots?.commitActionButton?.(bridge)}
                 <Button
                   type="button"
                   onClick={handleOpenGenerateBill}
@@ -1167,6 +1439,16 @@ export function CounterBench() {
       <BillPreviewDialog
         bill={previewBill}
         onClose={() => setPreviewBill(null)}
+        {...(shopContext?.upiVpa ? { upiVpa: shopContext.upiVpa } : {})}
+        {...(shopContext?.shopName ? { shopName: shopContext.shopName } : {})}
+        {...(!previewIsFromOffline && props.onCommitBill
+          ? {
+              onCommitAndSave: async (bill) => {
+                await props.onCommitBill?.(bill, bridge);
+                setPreviewBill(null);
+              }
+            }
+          : {})}
         {...(!previewIsFromOffline
           ? {
               onSaveOffline: async (bill) => {

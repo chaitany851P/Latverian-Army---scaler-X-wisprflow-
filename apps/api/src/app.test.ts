@@ -1,6 +1,8 @@
+import Fastify from "fastify";
 import { HealthResponseSchema, TransactionDraftSchema } from "@voicekhata/shared";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildApp } from "./app.js";
+import { registerVoiceRoutes } from "./modules/voice/voice.routes.js";
 
 describe("API health, OpenAPI playground, and voice sandbox endpoints", () => {
   const appPromise = buildApp({ allowedOrigin: "http://localhost:3000" });
@@ -147,5 +149,205 @@ describe("API health, OpenAPI playground, and voice sandbox endpoints", () => {
     const response = await app.inject({ method: "GET", url: "/api/v1/nonexistent" });
 
     expect(response.statusCode).toBe(404);
+  });
+
+  it("POST /api/v1/voice/parse parses grams, queries, purchases, owner draws, and custom catalogs", async () => {
+    const app = await appPromise;
+
+    const gramSale = await app.inject({
+      method: "POST",
+      url: "/api/v1/voice/parse",
+      payload: { transcript: "500 gram chawal", preset: "kirana" }
+    });
+    expect(gramSale.statusCode).toBe(200);
+    const gramBody = gramSale.json() as {
+      engine: string;
+      subtotalPaise: number;
+      candidateCustomers: unknown[];
+      draft: { items: Array<{ quantityBase: number; lineTotalPaise: number }> };
+    };
+    expect(gramBody.engine).toBe("deterministic");
+    expect(gramBody.subtotalPaise).toBe(4500);
+    expect(gramBody.candidateCustomers.length).toBe(0);
+    expect(gramBody.draft.items[0]?.quantityBase).toBe(500);
+
+    const queryRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/voice/parse",
+      payload: { transcript: "Kaunsa saaman nahi bik raha?", preset: "kirana" }
+    });
+    expect(queryRes.statusCode).toBe(200);
+    const queryBody = queryRes.json() as {
+      draft: { intent: string; querySpec?: { queryId: string } };
+    };
+    expect(queryBody.draft.intent).toBe("QUERY");
+    expect(queryBody.draft.querySpec?.queryId).toBe("DEAD_STOCK_CAPITAL");
+
+    const purchaseRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/voice/parse",
+      payload: { transcript: "2 bori chawal aaya", preset: "kirana" }
+    });
+    expect(purchaseRes.statusCode).toBe(200);
+    const purchaseBody = purchaseRes.json() as {
+      draft: { intent: string; items: Array<{ quantityBase: number }> };
+    };
+    expect(purchaseBody.draft.intent).toBe("PURCHASE");
+    expect(purchaseBody.draft.items[0]?.quantityBase).toBe(100000);
+
+    const customCatalogRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/voice/parse",
+      payload: {
+        transcript: "2 pack paneer",
+        preset: "dairy",
+        catalog: [
+          {
+            skuId: "SKU_LIVE_PANEER",
+            canonicalName: "Fresh Malai Paneer 200g",
+            aliases: ["paneer"],
+            presets: ["dairy"],
+            skuType: "packed",
+            unitLabel: "pack",
+            baseMultiplier: 1,
+            sellPricePaise: 9500,
+            gstPercent: 5,
+            isMrpInclusive: true
+          }
+        ]
+      }
+    });
+    expect(customCatalogRes.statusCode).toBe(200);
+    const customBody = customCatalogRes.json() as {
+      subtotalPaise: number;
+      draft: { items: Array<{ skuId: string }> };
+    };
+    expect(customBody.draft.items[0]?.skuId).toBe("SKU_LIVE_PANEER");
+    expect(customBody.subtotalPaise).toBe(19000);
+  });
+
+  it("POST /api/v1/voice/parse rejects <500ms audio and surfaces missing SARVAM_API_KEY cleanly", async () => {
+    const app = await appPromise;
+
+    const shortAudio = await app.inject({
+      method: "POST",
+      url: "/api/v1/voice/parse",
+      payload: {
+        audioBase64: "AAAA",
+        mimeType: "audio/webm",
+        durationMs: 300
+      }
+    });
+    expect(shortAudio.statusCode).toBe(400);
+    expect((shortAudio.json() as { code: string }).code).toBe("AUDIO_TOO_SHORT");
+
+    const prevSarvamKey = process.env["SARVAM_API_KEY"];
+    delete process.env["SARVAM_API_KEY"];
+    try {
+      const noKey = await app.inject({
+        method: "POST",
+        url: "/api/v1/voice/parse",
+        payload: {
+          audioBase64: Buffer.alloc(300, 1).toString("base64"),
+          mimeType: "audio/webm",
+          durationMs: 1200
+        }
+      });
+      expect(noKey.statusCode).toBe(503);
+      expect((noKey.json() as { code: string }).code).toBe("ASR_UNCONFIGURED");
+    } finally {
+      if (prevSarvamKey !== undefined) {
+        process.env["SARVAM_API_KEY"] = prevSarvamKey;
+      }
+    }
+
+    const emptyPayload = await app.inject({
+      method: "POST",
+      url: "/api/v1/voice/parse",
+      payload: { preset: "kirana" }
+    });
+    expect(emptyPayload.statusCode).toBe(400);
+  });
+
+  it("POST /api/v1/voice/parse orchestrates Sarvam ASR -> deterministic & Gemini upgrade with graceful fallback", async () => {
+    const mockApp = Fastify();
+    let geminiCalls = 0;
+
+    await registerVoiceRoutes(mockApp, {
+      dbHandle: null,
+      geminiClient: {} as never,
+      sarvamTranscriber: async () => ({
+        transcript: "ek pack saffron",
+        languageCode: "hi-IN"
+      }),
+      geminiExtractor: async ({ transcript }) => {
+        geminiCalls += 1;
+        if (transcript.includes("saffron")) {
+          return {
+            draft: {
+              intent: "SALE",
+              rawTranscript: transcript,
+              items: [
+                {
+                  skuId: "SKU_SAFFRON_1G",
+                  canonicalName: "Kashmiri Saffron 1g",
+                  quantityBase: 1,
+                  unitLabel: "pack",
+                  unitPricePaise: 35000,
+                  lineTotalPaise: 35000,
+                  confidence: 0.91
+                }
+              ],
+              paymentSplit: { cashPaise: 35000, upiPaise: 0, udhaarPaise: 0 },
+              needsConfirmation: true,
+              ambiguousFields: []
+            },
+            normalizedTranscript: transcript,
+            englishSummary: "Bill: Kashmiri Saffron 1g (1 pack) | Total ₹350.00",
+            subtotalPaise: 35000,
+            taxPaise: 0,
+            candidateCustomers: [],
+            candidateSkus: [],
+            warnings: []
+          };
+        }
+        return null;
+      }
+    });
+
+    try {
+      const audioUpgraded = await mockApp.inject({
+        method: "POST",
+        url: "/api/v1/voice/parse",
+        payload: {
+          audioBase64: "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZw==",
+          mimeType: "audio/webm",
+          durationMs: 1400
+        }
+      });
+      expect(audioUpgraded.statusCode).toBe(200);
+      const upgradedBody = audioUpgraded.json() as {
+        engine: string;
+        subtotalPaise: number;
+        draft: { items: Array<{ skuId: string }> };
+      };
+      expect(upgradedBody.engine).toBe("gemini");
+      expect(upgradedBody.subtotalPaise).toBe(35000);
+      expect(upgradedBody.draft.items[0]?.skuId).toBe("SKU_SAFFRON_1G");
+      expect(geminiCalls).toBe(1);
+
+      const fallbackToDeterministic = await mockApp.inject({
+        method: "POST",
+        url: "/api/v1/voice/parse",
+        payload: {
+          transcript: "2 kilo unknownitemxyz"
+        }
+      });
+      expect(fallbackToDeterministic.statusCode).toBe(200);
+      expect((fallbackToDeterministic.json() as { engine: string }).engine).toBe("deterministic");
+      expect(geminiCalls).toBe(2);
+    } finally {
+      await mockApp.close();
+    }
   });
 });
