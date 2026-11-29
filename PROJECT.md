@@ -15,7 +15,7 @@ Voice-first multilingual bookkeeping, *khata* ledger, and inventory copilot for 
 * `apps/web/` — Counter PWA client, offline IndexedDB queue, UPI QR utility, `next-intl` configuration
 * `apps/api/` — Fastify HTTP API (`/healthz`, `/api/v1/health`), Gemini client factory, `pg-boss` worker stub
 * `packages/shared/` — Shared Zod contracts (`TransactionDraftSchema`, `HealthResponseSchema`) and integer-paise / MRP-inclusive GST helpers
-* `packages/db/` — Drizzle PostgreSQL schema and database pool helper
+* `packages/db/` — Complete 20-table Drizzle PostgreSQL 16 schema, sequential migrations (`packages/db/drizzle/`), runtime migrator (`migrate.ts`), and `withShopTx`/`withSystemScope` RLS helpers
 * `tests/` — Cross-layer Playwright E2E and golden voice regression JSON fixtures
 * `infra/` — PostgreSQL init SQL (`pg_trgm`) and Caddy TLS reverse proxy config
 
@@ -31,10 +31,11 @@ Voice-first multilingual bookkeeping, *khata* ledger, and inventory copilot for 
 * Minimal Fastify `/healthz` + `/api/v1/health` endpoints and Next.js standalone shell
 
 ## Known Limitations / TODO
-* Business tables (`products`, `inventory_batches`, `loose_bins`, `customers`, `invoices`, `ledger_entries`) pending in `feature/db-ledger-inventory`
+* Non-voice API endpoints & UI routes (`F1`–`F6` auth/onboarding, checkout commit, Khata, FEFO inventory, Galla EOD, Copilot, Q&A) pending per `plan/TEAMMATE_FEATURE_BUILD.md`
 * Docker Compose runtime execution not verified on this Windows host yet (Docker Desktop not installed locally)
 
 ## Recent Changes
+* **2026-11-29:** Implemented the complete 20-table PostgreSQL 16 + Drizzle ORM shared schema (`packages/db/src/schema.ts`, composite tenant FKs, exclusive-arc `ledger_entries`, `stock_movements`, `purchase_receipts`, `daily_cash_registers`, `idempotency_records`, `daily_bill_sequences`, `pg_trgm` GIN indexes), sequential migrations (`0000_extensions`, `0001_shared_schema`, `0002_triggers_and_rls` with append-only triggers and `FORCE ROW LEVEL SECURITY`), `withShopTx`/`withSystemScope` transaction helpers (`packages/db/src/index.ts`), Docker Compose `migrate` service gating, 3 project skills under `.agents/skills/`, and synced teammate docs (`plan/TEAMMATE_FEATURE_BUILD.md`, `plan/DATABASE.md`, `plan/README.md`, `plan/API_AND_VOICE.md`, `plan/WORKFLOW.md`).
 * **2026-11-27:** Completed `/qa-release` verification & fixes: kept Payment Split visible on active `CORRECTION` drafts, preserved customer-ambiguity and `RED`-tier warnings during corrections, guarded explicit zero/negative quantities (`0 kilo`, `-5 kilo`) against fallback hallucination, and added `apps/web/src/app/icon.svg`.
 * **2026-11-27:** Fixed 6 counter/parser/health bugs: stateful `CORRECTION` patching via `activeResult`, customer disambiguation syncing `draft.customerId`/`customerName`/`ambiguousFields`/`englishSummary` and RED credit warning, spoken numbers > 5 (`chhe`–`sau`) plus unnumbered items after `aur`, decimal `step="0.01"` paise inputs with live `englishSummary` refresh, Dexie `version(3)` hold-cart workspace persistence (`holdCarts`), and Postgres `SELECT 1` readiness check (`503 degraded`) on `/healthz`.
 * **2026-11-27:** Added interactive Payment Split controls (`Full Cash` / `Full UPI` / `Full Udhaar` / partial `Cash + UPI + Due Date`), regional paid-verb recognition + `PAYMENT` settlement intent, and synchronous `RootLayout`.
