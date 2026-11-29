@@ -84,10 +84,12 @@ describe("@voicekhata/db shared schema and migration integrity", () => {
     expect(journal.entries.map((e) => e.tag)).toEqual([
       "0000_extensions",
       "0001_shared_schema",
-      "0002_triggers_and_rls"
+      "0002_triggers_and_rls",
+      "0003_fix_upi_vpa_regex"
     ]);
 
     const extSql = readFileSync(path.join(migrationsDir, "0000_extensions.sql"), "utf8");
+    expect(extSql.charCodeAt(0)).not.toBe(0xfeff);
     expect(extSql).toContain("CREATE EXTENSION IF NOT EXISTS pg_trgm");
 
     const schemaSql = readFileSync(path.join(migrationsDir, "0001_shared_schema.sql"), "utf8");
@@ -95,10 +97,15 @@ describe("@voicekhata/db shared schema and migration integrity", () => {
     expect(schemaSql).toContain("GENERATED ALWAYS AS (actual_cash_paise - expected_cash_paise) STORED");
 
     const triggersSql = readFileSync(path.join(migrationsDir, "0002_triggers_and_rls.sql"), "utf8");
+    expect(triggersSql.charCodeAt(0)).not.toBe(0xfeff);
     expect(triggersSql).toContain("trg_ledger_entries_append_only");
     expect(triggersSql).toContain("trg_stock_movements_append_only");
     expect(triggersSql).toContain("trg_invoices_immutable_fields");
     expect(triggersSql).toContain("ALTER TABLE public.ledger_entries FORCE ROW LEVEL SECURITY");
+
+    const vpaFixSql = readFileSync(path.join(migrationsDir, "0003_fix_upi_vpa_regex.sql"), "utf8");
+    expect(vpaFixSql.charCodeAt(0)).not.toBe(0xfeff);
+    expect(vpaFixSql).toContain("chk_shops_upi_vpa_format");
   });
 
   it("validates UUIDs eagerly before opening shop-scoped transactions", async () => {
