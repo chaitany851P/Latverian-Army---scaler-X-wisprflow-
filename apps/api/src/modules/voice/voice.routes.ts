@@ -13,15 +13,17 @@ import type { GoogleGenAI } from "@google/genai";
 import type { DbHandle } from "@voicekhata/db";
 import type { FastifyInstance } from "fastify";
 import { getCatalogForPreset, SandboxParseRequestSchema, StorePresetSchema, VoiceParseRequestSchema } from "@voicekhata/shared";
+import type { UnifiedAiService } from "../ai/ai-service.js";
 import { retrieveShopVoiceCandidates } from "./candidate-retriever.js";
 import { extractVoiceDraftWithGemini } from "./gemini-extractor.js";
 import { transcribeAudioWithLocalWhisper } from "./local-asr-client.js";
 import { transcribeAudioWithSarvam, VoiceAsrError } from "./sarvam-client.js";
-import { verifyAuthToken } from "../../lib/auth.js";
+import { verifyActiveBearerToken } from "../../lib/auth.js";
 
 export interface VoiceRoutesDeps {
   dbHandle: DbHandle | null;
   geminiClient: GoogleGenAI | null;
+  aiService?: UnifiedAiService;
   geminiExtractor?: typeof extractVoiceDraftWithGemini;
   sarvamTranscriber?: typeof transcribeAudioWithSarvam;
   localAsrTranscriber?: typeof transcribeAudioWithLocalWhisper;
@@ -134,7 +136,39 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
       }
     },
     async (request, reply) => {
-      const parsed = VoiceParseRequestSchema.safeParse(request.body);
+      let rawInput: unknown = request.body;
+      if (request.isMultipart()) {
+        const fields: Record<string, unknown> = {};
+        let fileBuffer: Buffer | null = null;
+        let fileMime = "audio/webm";
+        for await (const part of request.parts()) {
+          if (part.type === "file") {
+            fileBuffer = await part.toBuffer();
+            fileMime = part.mimetype || "audio/webm";
+          } else {
+            const rawVal = typeof part.value === "string" ? part.value : String(part.value ?? "");
+            if (part.fieldname === "durationMs") {
+              const num = Number(rawVal);
+              if (Number.isFinite(num)) fields[part.fieldname] = num;
+            } else if (part.fieldname === "activeResult" || part.fieldname === "catalog" || part.fieldname === "customers") {
+              try {
+                fields[part.fieldname] = JSON.parse(rawVal);
+              } catch {
+                // Ignore malformed optional JSON metadata fields
+              }
+            } else if (rawVal.trim()) {
+              fields[part.fieldname] = rawVal.trim();
+            }
+          }
+        }
+        if (fileBuffer && fileBuffer.length > 0) {
+          fields["audioBase64"] = fileBuffer.toString("base64");
+          fields["mimeType"] = fileMime;
+        }
+        rawInput = fields;
+      }
+
+      const parsed = VoiceParseRequestSchema.safeParse(rawInput);
       if (!parsed.success) {
         return reply.status(400).send({ error: "Invalid voice parse request", issues: parsed.error.issues });
       }
@@ -190,38 +224,35 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
         });
       }
 
-      // Step 2: Enforce shop Bearer auth before retrieving private PostgreSQL shop candidates
+      // Step 2: Enforce active Bearer auth & session revocation before retrieving private PostgreSQL shop candidates
       let effectiveCatalog: SeedSku[] | undefined = payload.catalog;
       let effectiveCustomers: SeedCustomer[] | undefined = payload.customers;
-      if (!effectiveCatalog && payload.shopId && deps.dbHandle) {
-        const authHeader = request.headers.authorization;
-        const match = typeof authHeader === "string" ? /^Bearer\s+(.+)$/i.exec(authHeader.trim()) : null;
-        const tokenClaims = match?.[1] ? verifyAuthToken(match[1].trim()) : null;
-        if (!tokenClaims) {
+      const authHeader = request.headers.authorization;
+
+      if ((payload.shopId || authHeader) && deps.dbHandle) {
+        const verified = await verifyActiveBearerToken(authHeader, deps.dbHandle);
+        if ("errorCode" in verified) {
           return reply.status(401).send({
-            error: "Authentication required when querying shop-scoped voice candidates",
-            code: "UNAUTHORIZED"
+            error: verified.message,
+            code: verified.errorCode
           });
         }
-        if (tokenClaims.shopId !== payload.shopId) {
+        const targetShopId = payload.shopId ?? verified.shopId;
+        if (verified.shopId !== targetShopId) {
           return reply.status(403).send({
             error: "Forbidden: token shopId does not match request shopId",
             code: "FORBIDDEN"
           });
         }
-        try {
-          const retrieved = await retrieveShopVoiceCandidates(
-            deps.dbHandle,
-            payload.shopId,
-            transcriptText,
-            payload.preset
-          );
-          if (retrieved && retrieved.catalog.length > 0) {
-            effectiveCatalog = retrieved.catalog;
-            effectiveCustomers = retrieved.customers;
-          }
-        } catch {
-          // Non-fatal fallback to preset seed / injected cache
+        const retrieved = await retrieveShopVoiceCandidates(
+          deps.dbHandle,
+          targetShopId,
+          transcriptText,
+          payload.preset
+        );
+        if (retrieved) {
+          effectiveCatalog = retrieved.catalog;
+          effectiveCustomers = retrieved.customers;
         }
       }
 
@@ -241,16 +272,21 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
         context
       );
 
-      // Step 4: Upgrade complex/unmatched non-correction/non-query utterances via Gemini Flash if configured
-      const shouldTryGemini =
-        deps.geminiClient !== null &&
+      // Step 4: Upgrade complex/unmatched non-correction/non-query utterances via Gemini primary or Ollama fallback
+      const canRunAi =
+        deps.geminiClient !== null ||
+        deps.aiService !== undefined ||
+        deps.geminiExtractor !== undefined;
+      const shouldTryAi =
+        canRunAi &&
         deterministic.draft.intent === "SALE" &&
         !deterministic.draft.voiceAction &&
         deterministic.draft.items.length === 0;
 
-      if (shouldTryGemini && deps.geminiClient) {
+      if (shouldTryAi) {
         const aiResult = await runGemini({
           client: deps.geminiClient,
+          ...(deps.aiService ? { aiService: deps.aiService } : {}),
           transcript: transcriptText,
           preset: payload.preset,
           catalog: effectiveCatalog ?? getCatalogForPreset(payload.preset),
@@ -259,6 +295,7 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
         if (aiResult && (aiResult.draft.items.length > 0 || aiResult.draft.intent !== "SALE")) {
           return {
             ...aiResult,
+            transcript: transcriptText,
             engine: "gemini" as const
           };
         }
@@ -266,6 +303,7 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
 
       return {
         ...deterministic,
+        transcript: transcriptText,
         engine: "deterministic" as const
       };
     }

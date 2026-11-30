@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import {
   dailyCashRegisters,
+  gallaHistoryEvents,
   idempotencyRecords,
   shops,
   type ShopRow,
@@ -108,6 +109,16 @@ export function hashRequestPayload(payload: unknown): string {
   return crypto.createHash("sha256").update(canonicalJson).digest("hex");
 }
 
+export function normalizeShopSlug(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return cleaned || `shop-${crypto.randomBytes(3).toString("hex")}`;
+}
+
 export function mapShopRowToSummary(
   shop: Pick<
     ShopRow,
@@ -122,10 +133,27 @@ export function mapShopRowToSummary(
     | "openingCashPaise"
     | "expiryAlertDays"
     | "isOnboarded"
-  >,
-  options: { includeOwnerPhone?: boolean } = {}
+  > &
+    Partial<
+      Pick<
+        ShopRow,
+        | "slug"
+        | "customDomain"
+        | "timezone"
+        | "coldStart"
+        | "gallaResetMode"
+        | "gallaCustomResetPaise"
+        | "gallaMinThresholdPaise"
+        | "settings"
+      >
+    >,
+  options: { includeOwnerPhone?: boolean; ownerEmail?: string | null } = {}
 ): ShopSummary {
   const includeOwnerPhone = options.includeOwnerPhone ?? true;
+  const resetMode =
+    shop.gallaResetMode === "CUSTOM" || shop.gallaResetMode === "CARRY_FORWARD"
+      ? shop.gallaResetMode
+      : "ZERO";
   return {
     id: shop.id,
     name: shop.name,
@@ -137,7 +165,16 @@ export function mapShopRowToSummary(
     gstin: shop.gstin ?? null,
     openingCashPaise: Number(shop.openingCashPaise),
     expiryAlertDays: Number(shop.expiryAlertDays),
-    isOnboarded: shop.isOnboarded
+    isOnboarded: shop.isOnboarded,
+    slug: shop.slug ?? null,
+    customDomain: shop.customDomain ?? null,
+    timezone: shop.timezone ?? "Asia/Kolkata",
+    coldStart: shop.coldStart ?? true,
+    gallaResetMode: resetMode,
+    gallaCustomResetPaise: Number(shop.gallaCustomResetPaise ?? 0),
+    gallaMinThresholdPaise: Number(shop.gallaMinThresholdPaise ?? 0),
+    ...(options.ownerEmail !== undefined ? { ownerEmail: options.ownerEmail } : {}),
+    ...(shop.settings ? { settings: shop.settings } : {})
   };
 }
 
@@ -573,6 +610,22 @@ export async function getOrOpenDailyRegister(
   shopId: string,
   businessDate: string
 ): Promise<CashRegisterSummary> {
+  const [shopConfig] = await tx
+    .select({
+      openingCashPaise: shops.openingCashPaise,
+      gallaResetMode: shops.gallaResetMode,
+      gallaCustomResetPaise: shops.gallaCustomResetPaise,
+      gallaMinThresholdPaise: shops.gallaMinThresholdPaise
+    })
+    .from(shops)
+    .where(eq(shops.id, shopId))
+    .limit(1);
+
+  const resetModeRaw = shopConfig?.gallaResetMode;
+  const resetMode: "ZERO" | "CUSTOM" | "CARRY_FORWARD" =
+    resetModeRaw === "CUSTOM" || resetModeRaw === "CARRY_FORWARD" ? resetModeRaw : "ZERO";
+  const minThresholdPaise = Math.max(0, Number(shopConfig?.gallaMinThresholdPaise ?? 0));
+
   const [existing] = await tx
     .select()
     .from(dailyCashRegisters)
@@ -581,15 +634,53 @@ export async function getOrOpenDailyRegister(
 
   let registerRow = existing;
   if (!registerRow) {
-    const [shopRow] = await tx
-      .select({ openingCashPaise: shops.openingCashPaise })
-      .from(shops)
-      .where(eq(shops.id, shopId))
-      .limit(1);
+    const prevRegRes = await tx.execute(sql`
+      SELECT
+        business_date,
+        opening_float_paise,
+        expected_cash_paise,
+        actual_cash_paise
+      FROM daily_cash_registers
+      WHERE shop_id = ${shopId}::uuid
+        AND business_date < ${businessDate}::date
+      ORDER BY business_date DESC
+      LIMIT 1
+    `);
+    const prevReg = prevRegRes.rows[0] as
+      | {
+          business_date?: string;
+          opening_float_paise?: number | string;
+          expected_cash_paise?: number | string | null;
+          actual_cash_paise?: number | string | null;
+        }
+      | undefined;
 
-    const openingFloatPaise = shopRow ? Number(shopRow.openingCashPaise) : 0;
+    let openingFloatPaise: number;
+    if (!prevReg) {
+      openingFloatPaise = shopConfig ? Number(shopConfig.openingCashPaise) : 0;
+    } else if (resetMode === "CUSTOM") {
+      openingFloatPaise = Math.max(0, Number(shopConfig?.gallaCustomResetPaise ?? 0));
+    } else if (resetMode === "CARRY_FORWARD") {
+      if (prevReg.actual_cash_paise !== null && prevReg.actual_cash_paise !== undefined) {
+        openingFloatPaise = Math.max(0, Number(prevReg.actual_cash_paise));
+      } else if (prevReg.expected_cash_paise !== null && prevReg.expected_cash_paise !== undefined) {
+        openingFloatPaise = Math.max(0, Number(prevReg.expected_cash_paise));
+      } else if (prevReg.business_date) {
+        const livePrev = await computeLiveRegisterTotals(
+          tx,
+          shopId,
+          prevReg.business_date,
+          Math.max(0, Number(prevReg.opening_float_paise ?? 0))
+        );
+        openingFloatPaise = Math.max(0, livePrev.expectedCashPaise);
+      } else {
+        openingFloatPaise = 0;
+      }
+    } else {
+      openingFloatPaise = 0;
+    }
 
-    await tx
+    const inserted = await tx
       .insert(dailyCashRegisters)
       .values({
         shopId,
@@ -599,20 +690,35 @@ export async function getOrOpenDailyRegister(
       })
       .onConflictDoNothing({
         target: [dailyCashRegisters.shopId, dailyCashRegisters.businessDate]
-      });
+      })
+      .returning();
 
-    const [created] = await tx
-      .select()
-      .from(dailyCashRegisters)
-      .where(
-        and(eq(dailyCashRegisters.shopId, shopId), eq(dailyCashRegisters.businessDate, businessDate))
-      )
-      .limit(1);
+    const [created] = inserted.length
+      ? inserted
+      : await tx
+          .select()
+          .from(dailyCashRegisters)
+          .where(
+            and(eq(dailyCashRegisters.shopId, shopId), eq(dailyCashRegisters.businessDate, businessDate))
+          )
+          .limit(1);
 
     if (!created) {
       throw new Error(`Failed to open daily cash register for ${shopId} on ${businessDate}`);
     }
     registerRow = created;
+
+    if (inserted.length > 0) {
+      await tx.insert(gallaHistoryEvents).values({
+        shopId,
+        registerId: created.id,
+        businessDate,
+        eventType: "DAILY_RESET",
+        amountDeltaPaise: openingFloatPaise,
+        balanceAfterPaise: openingFloatPaise,
+        note: `New day opened with mode ${resetMode}`
+      });
+    }
   }
 
   if (
@@ -620,16 +726,20 @@ export async function getOrOpenDailyRegister(
     registerRow.expectedCashPaise !== null &&
     registerRow.upiTotalPaise !== null
   ) {
+    const expectedCashPaise = Number(registerRow.expectedCashPaise);
     return {
       id: registerRow.id,
       businessDate: registerRow.businessDate,
       openingFloatPaise: Number(registerRow.openingFloatPaise),
-      expectedCashPaise: Number(registerRow.expectedCashPaise),
+      expectedCashPaise,
       actualCashPaise:
         registerRow.actualCashPaise !== null ? Number(registerRow.actualCashPaise) : null,
       variancePaise: registerRow.variancePaise !== null ? Number(registerRow.variancePaise) : null,
       upiTotalPaise: Number(registerRow.upiTotalPaise),
-      status: "CLOSED"
+      status: "CLOSED",
+      minThresholdPaise,
+      isBelowThreshold: minThresholdPaise > 0 && expectedCashPaise < minThresholdPaise,
+      resetMode
     };
   }
 
@@ -649,7 +759,10 @@ export async function getOrOpenDailyRegister(
     actualCashPaise: registerRow.actualCashPaise !== null ? Number(registerRow.actualCashPaise) : null,
     variancePaise: registerRow.variancePaise !== null ? Number(registerRow.variancePaise) : null,
     upiTotalPaise,
-    status: registerRow.status === "CLOSED" ? "CLOSED" : "OPEN"
+    status: registerRow.status === "CLOSED" ? "CLOSED" : "OPEN",
+    minThresholdPaise,
+    isBelowThreshold: minThresholdPaise > 0 && expectedCashPaise < minThresholdPaise,
+    resetMode
   };
 }
 

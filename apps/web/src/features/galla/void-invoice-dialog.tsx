@@ -14,8 +14,11 @@ import {
   DialogDescription,
   DialogTitle
 } from "../../components/ui/dialog";
-import { ApiError, voidInvoice } from "../../lib/api-client";
+import { ApiError, isOfflineNetworkError, voidInvoice } from "../../lib/api-client";
 import { enqueueNonSaleMutation } from "../../lib/store-cache-db";
+import { getEnterpriseLabels } from "../../messages/enterprise-labels";
+import { getFeatureLabels } from "../../messages/feature-translations";
+import type { AppLocale } from "../../messages/translations";
 
 export interface VoidableInvoiceInfo {
   id: string;
@@ -33,6 +36,7 @@ export interface VoidableInvoiceInfo {
 interface VoidInvoiceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  locale?: AppLocale;
   initialInvoice?: VoidableInvoiceInfo | null;
   recentInvoices?: VoidableInvoiceInfo[];
   shopId?: string;
@@ -47,6 +51,7 @@ const UUID_REGEX =
 export function VoidInvoiceDialog({
   open,
   onOpenChange,
+  locale = "en",
   initialInvoice,
   recentInvoices = [],
   shopId,
@@ -54,6 +59,8 @@ export function VoidInvoiceDialog({
   isOnline,
   onVoided
 }: VoidInvoiceDialogProps) {
+  const ent = getEnterpriseLabels(locale);
+  const feat = getFeatureLabels(locale);
   const [invoiceId, setInvoiceId] = useState(initialInvoice?.id ?? "");
   const [reason, setReason] = useState("");
   const [partialMode, setPartialMode] = useState(false);
@@ -89,7 +96,7 @@ export function VoidInvoiceDialog({
 
     const trimmedId = invoiceId.trim();
     if (!UUID_REGEX.test(trimmedId)) {
-      setErrorMsg("Enter a valid Invoice UUID (e.g., from a committed bill).");
+      setErrorMsg("Enter a valid Invoice UUID.");
       return;
     }
     const trimmedReason = reason.trim();
@@ -107,15 +114,13 @@ export function VoidInvoiceDialog({
         const qty = Number(raw);
         const maxReturnable = Math.max(0, item.qtyBase - item.qtyReturnedBase);
         if (!Number.isInteger(qty) || qty <= 0 || qty > maxReturnable) {
-          setErrorMsg(
-            `Return quantity for ${item.productNameSnapshot} must be a whole number between 1 and ${maxReturnable}.`
-          );
+          setErrorMsg(`${item.productNameSnapshot}: 1 - ${maxReturnable}`);
           return;
         }
         collected.push({ invoiceItemId: item.id, qtyReturnBase: qty });
       }
       if (collected.length === 0) {
-        setErrorMsg("Specify at least one item quantity for partial return, or switch to Full Void.");
+        setErrorMsg("Specify at least one item quantity.");
         return;
       }
       returnItems = collected;
@@ -128,7 +133,7 @@ export function VoidInvoiceDialog({
     };
 
     if (!isAuthenticated || !shopId) {
-      setErrorMsg("Sign in to a live shop to void committed invoices.");
+      setErrorMsg(ent.auth.protectedBody);
       return;
     }
 
@@ -141,11 +146,8 @@ export function VoidInvoiceDialog({
           await onVoided?.(res);
           return;
         } catch (err) {
-          if (
-            err instanceof ApiError &&
-            (err.status === 400 || err.status === 401 || err.status === 404 || err.status === 409 || err.status === 422)
-          ) {
-            setErrorMsg(err.message);
+          if (err instanceof ApiError || !isOfflineNetworkError(err)) {
+            setErrorMsg(err instanceof Error ? err.message : "Void request failed.");
             return;
           }
         }
@@ -171,29 +173,29 @@ export function VoidInvoiceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogTitle className="text-xl font-bold text-slate-900">
-          Void / Partial Return Bill
+          {ent.voidDialog.title}
         </DialogTitle>
-        <DialogDescription className="mt-1 text-base text-slate-600">
-          Restores FEFO stock batches and reverses customer udhaar or records cash/UPI refund.
+        <DialogDescription className="mt-1 text-sm text-slate-600">
+          {ent.voidDialog.subtitle}
         </DialogDescription>
 
         {resultSummary ? (
           <div className="mt-4 space-y-3 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-900">
             <div className="flex items-center gap-2 font-bold">
               <CheckCircle2 className="h-5 w-5 text-emerald-700" aria-hidden="true" />
-              <span>Invoice {resultSummary.status}</span>
+              <span>{ent.voidDialog.successToast} ({resultSummary.status})</span>
             </div>
             <div className="space-y-1 text-sm tabular-nums">
-              <p>Cash Refund: ₹{formatPaiseAsRupees(resultSummary.refundCashPaise)}</p>
-              <p>UPI Refund: ₹{formatPaiseAsRupees(resultSummary.refundUpiPaise)}</p>
-              <p>Udhaar Reversed: ₹{formatPaiseAsRupees(resultSummary.creditReversedPaise)}</p>
+              <p>Cash: ₹{formatPaiseAsRupees(resultSummary.refundCashPaise)}</p>
+              <p>UPI: ₹{formatPaiseAsRupees(resultSummary.refundUpiPaise)}</p>
+              <p>{feat.common.remainingUdhaar}: ₹{formatPaiseAsRupees(resultSummary.creditReversedPaise)}</p>
             </div>
             <Button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="min-h-[48px] w-full text-base"
+              className="min-h-[44px] w-full text-sm"
             >
-              Done
+              {feat.common.close}
             </Button>
           </div>
         ) : (
@@ -201,24 +203,24 @@ export function VoidInvoiceDialog({
             {errorMsg ? (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-base font-medium text-red-800"
+                className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-800"
               >
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{errorMsg}</span>
               </div>
             ) : null}
 
             {!initialInvoice && recentInvoices.length > 0 ? (
               <label className="block space-y-1">
-                <span className="text-base font-medium text-slate-800">
-                  Pick Recent Committed Bill
+                <span className="text-sm font-medium text-slate-800">
+                  {ent.voidDialog.title}
                 </span>
                 <select
                   value={invoiceId}
                   onChange={(e) => setInvoiceId(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
                 >
-                  <option value="">-- Select or paste UUID below --</option>
+                  <option value="">-- Select --</option>
                   {recentInvoices.map((inv) => (
                     <option key={inv.id} value={inv.id}>
                       {inv.billNumber ?? inv.id.slice(0, 8)}
@@ -232,7 +234,7 @@ export function VoidInvoiceDialog({
             ) : null}
 
             <label className="block space-y-1">
-              <span className="text-base font-medium text-slate-800">Invoice ID (UUID)</span>
+              <span className="text-sm font-medium text-slate-800">UUID</span>
               <input
                 type="text"
                 required
@@ -240,36 +242,21 @@ export function VoidInvoiceDialog({
                 value={invoiceId}
                 onChange={(e) => setInvoiceId(e.target.value)}
                 placeholder="00000000-0000-0000-0000-000000000000"
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 read-only:bg-slate-100 focus:border-emerald-600 focus:outline-none"
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 read-only:bg-slate-100 focus:border-emerald-600 focus:outline-none"
               />
             </label>
 
             {activeInvoice?.items && activeInvoice.items.length > 0 ? (
               <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPartialMode(false)}
-                    className={`min-h-[48px] rounded-xl border px-3.5 text-sm font-semibold ${
-                      !partialMode
-                        ? "border-slate-900 bg-slate-900 text-white"
-                        : "border-slate-300 bg-white text-slate-800"
-                    }`}
-                  >
-                    Full Bill Void
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPartialMode(true)}
-                    className={`min-h-[48px] rounded-xl border px-3.5 text-sm font-semibold ${
-                      partialMode
-                        ? "border-slate-900 bg-slate-900 text-white"
-                        : "border-slate-300 bg-white text-slate-800"
-                    }`}
-                  >
-                    Partial Item Return
-                  </button>
-                </div>
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={partialMode}
+                    onChange={(e) => setPartialMode(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300"
+                  />
+                  <span>{ent.voidDialog.partialToggle}</span>
+                </label>
 
                 {partialMode ? (
                   <div className="space-y-2 pt-1">
@@ -284,8 +271,8 @@ export function VoidInvoiceDialog({
                             <p className="font-semibold text-slate-900">
                               {item.productNameSnapshot}
                             </p>
-                            <p className="text-slate-500 tabular-nums">
-                              Max returnable: {remaining} {item.unitLabelSnapshot}
+                            <p className="text-xs text-slate-500 tabular-nums">
+                              {remaining} {item.unitLabelSnapshot}
                             </p>
                           </div>
                           <input
@@ -302,7 +289,7 @@ export function VoidInvoiceDialog({
                               }))
                             }
                             placeholder="0"
-                            className="min-h-[48px] w-24 rounded-lg border border-slate-300 px-2.5 text-base font-semibold text-slate-900 tabular-nums"
+                            className="min-h-[40px] w-24 rounded-lg border border-slate-300 px-2.5 text-sm font-semibold text-slate-900 tabular-nums"
                           />
                         </div>
                       );
@@ -313,7 +300,7 @@ export function VoidInvoiceDialog({
             ) : null}
 
             <label className="block space-y-1">
-              <span className="text-base font-medium text-slate-800">Void / Return Reason</span>
+              <span className="text-sm font-medium text-slate-800">{ent.voidDialog.reasonLabel}</span>
               <input
                 type="text"
                 required
@@ -321,8 +308,8 @@ export function VoidInvoiceDialog({
                 maxLength={240}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="e.g. Wrong item billed / Customer returned pack"
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 focus:border-emerald-600 focus:outline-none"
+                placeholder={ent.voidDialog.reasonPlaceholder}
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
               />
             </label>
 
@@ -330,10 +317,10 @@ export function VoidInvoiceDialog({
               type="submit"
               variant="destructive"
               disabled={isSubmitting}
-              className="min-h-[48px] w-full text-base"
+              className="min-h-[46px] w-full text-sm"
             >
-              <RotateCcw className="h-5 w-5" aria-hidden="true" />
-              {isSubmitting ? "Processing..." : "Confirm Void / Return"}
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              {isSubmitting ? ent.voidDialog.voidingBtn : ent.voidDialog.confirmVoidBtn}
             </Button>
           </form>
         )}

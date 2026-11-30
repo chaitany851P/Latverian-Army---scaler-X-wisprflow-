@@ -2,8 +2,10 @@ import {
   cashExpenses,
   customers,
   dailyCashRegisters,
+  gallaHistoryEvents,
   invoiceItems,
   invoices,
+  shops,
   withShopTx,
   type DbHandle
 } from "@voicekhata/db";
@@ -12,6 +14,10 @@ import {
   EodReconcileRequestSchema,
   EodReconcileResponseSchema,
   ExpenseListResponseSchema,
+  GallaAdjustRequestSchema,
+  GallaHistoryResponseSchema,
+  GallaSettingsUpdateRequestSchema,
+  type CashRegisterSummary,
   type EodReconcileResponse
 } from "@voicekhata/shared";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
@@ -469,6 +475,230 @@ export async function registerExpensesRoutes(
         }
         throw err;
       }
+    }
+  );
+
+  app.get(
+    "/api/v1/galla/history",
+    { schema: { tags: ["Expenses"], summary: "Retrieve today and historical daily Galla registers, audit events, and reset settings" } },
+    async (request, reply) => {
+      const auth = await requireShopAuth(request, reply, deps.dbHandle);
+      if (!auth || !deps.dbHandle) return;
+
+      const queryDate = (request.query as { date?: string }).date?.trim();
+      if (queryDate && !DATE_REGEX.test(queryDate)) {
+        return reply.status(400).send({ error: "date must be YYYY-MM-DD", code: "INVALID_DATE" });
+      }
+
+      const payload = await withShopTx(deps.dbHandle.db, auth.shopId, async (tx) => {
+        const todayDate = await computeShopBusinessDate(tx, auth.shopId);
+        const selectedDate = queryDate ?? todayDate;
+
+        const [shopRow] = await tx
+          .select({
+            gallaResetMode: shops.gallaResetMode,
+            gallaCustomResetPaise: shops.gallaCustomResetPaise,
+            gallaMinThresholdPaise: shops.gallaMinThresholdPaise,
+            timezone: shops.timezone
+          })
+          .from(shops)
+          .where(eq(shops.id, auth.shopId))
+          .limit(1);
+
+        const resetMode: "ZERO" | "CUSTOM" | "CARRY_FORWARD" =
+          shopRow?.gallaResetMode === "CUSTOM" || shopRow?.gallaResetMode === "CARRY_FORWARD"
+            ? shopRow.gallaResetMode
+            : "ZERO";
+        const minThresholdPaise = Math.max(0, Number(shopRow?.gallaMinThresholdPaise ?? 0));
+
+        const todayRegister = await getOrOpenDailyRegister(tx, auth.shopId, todayDate);
+
+        let selectedRegister: CashRegisterSummary | null = null;
+        if (selectedDate === todayDate) {
+          selectedRegister = todayRegister;
+        } else {
+          const [regRow] = await tx
+            .select()
+            .from(dailyCashRegisters)
+            .where(and(eq(dailyCashRegisters.shopId, auth.shopId), eq(dailyCashRegisters.businessDate, selectedDate)))
+            .limit(1);
+          if (regRow) {
+            const totals =
+              regRow.status === "CLOSED" && regRow.expectedCashPaise !== null && regRow.upiTotalPaise !== null
+                ? { expectedCashPaise: Number(regRow.expectedCashPaise), upiTotalPaise: Number(regRow.upiTotalPaise) }
+                : await computeLiveRegisterTotals(tx, auth.shopId, regRow.businessDate, Number(regRow.openingFloatPaise));
+            selectedRegister = {
+              id: regRow.id,
+              businessDate: regRow.businessDate,
+              openingFloatPaise: Number(regRow.openingFloatPaise),
+              expectedCashPaise: totals.expectedCashPaise,
+              actualCashPaise: regRow.actualCashPaise !== null ? Number(regRow.actualCashPaise) : null,
+              variancePaise: regRow.variancePaise !== null ? Number(regRow.variancePaise) : null,
+              upiTotalPaise: totals.upiTotalPaise,
+              status: regRow.status === "CLOSED" ? "CLOSED" : "OPEN",
+              minThresholdPaise,
+              isBelowThreshold: minThresholdPaise > 0 && totals.expectedCashPaise < minThresholdPaise,
+              resetMode
+            };
+          }
+        }
+
+        const recentRegRows = await tx
+          .select()
+          .from(dailyCashRegisters)
+          .where(eq(dailyCashRegisters.shopId, auth.shopId))
+          .orderBy(desc(dailyCashRegisters.businessDate))
+          .limit(60);
+
+        const registers: CashRegisterSummary[] = [];
+        for (const r of recentRegRows) {
+          if (r.businessDate === todayDate) {
+            registers.push(todayRegister);
+            continue;
+          }
+          const totals =
+            r.status === "CLOSED" && r.expectedCashPaise !== null && r.upiTotalPaise !== null
+              ? { expectedCashPaise: Number(r.expectedCashPaise), upiTotalPaise: Number(r.upiTotalPaise) }
+              : await computeLiveRegisterTotals(tx, auth.shopId, r.businessDate, Number(r.openingFloatPaise));
+          registers.push({
+            id: r.id,
+            businessDate: r.businessDate,
+            openingFloatPaise: Number(r.openingFloatPaise),
+            expectedCashPaise: totals.expectedCashPaise,
+            actualCashPaise: r.actualCashPaise !== null ? Number(r.actualCashPaise) : null,
+            variancePaise: r.variancePaise !== null ? Number(r.variancePaise) : null,
+            upiTotalPaise: totals.upiTotalPaise,
+            status: r.status === "CLOSED" ? "CLOSED" : "OPEN",
+            minThresholdPaise,
+            isBelowThreshold: minThresholdPaise > 0 && totals.expectedCashPaise < minThresholdPaise,
+            resetMode
+          });
+        }
+
+        const eventRows = await tx
+          .select()
+          .from(gallaHistoryEvents)
+          .where(
+            and(
+              eq(gallaHistoryEvents.shopId, auth.shopId),
+              ...(queryDate ? [eq(gallaHistoryEvents.businessDate, queryDate)] : [])
+            )
+          )
+          .orderBy(desc(gallaHistoryEvents.createdAt), desc(gallaHistoryEvents.id))
+          .limit(100);
+
+        return GallaHistoryResponseSchema.parse({
+          todayRegister,
+          selectedDate,
+          selectedRegister,
+          registers,
+          events: eventRows.map((ev) => ({
+            id: ev.id,
+            businessDate: ev.businessDate,
+            eventType: ev.eventType,
+            amountDeltaPaise: Number(ev.amountDeltaPaise),
+            balanceAfterPaise: Number(ev.balanceAfterPaise),
+            note: ev.note,
+            createdAt: ev.createdAt.toISOString()
+          })),
+          settings: {
+            resetMode,
+            customResetPaise: Number(shopRow?.gallaCustomResetPaise ?? 0),
+            minThresholdPaise,
+            timezone: shopRow?.timezone ?? "Asia/Kolkata"
+          }
+        });
+      });
+
+      return reply.status(200).send(payload);
+    }
+  );
+
+  app.post(
+    "/api/v1/galla/adjust",
+    { schema: { tags: ["Expenses"], summary: "Add or adjust opening cash float directly in DB for an open day" } },
+    async (request, reply) => {
+      const auth = await requireShopAuth(request, reply, deps.dbHandle);
+      if (!auth || !deps.dbHandle) return;
+      const parsed = GallaAdjustRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid adjustment payload", code: "VALIDATION_ERROR", issues: parsed.error.issues });
+      }
+      const d = parsed.data;
+      try {
+        const register = await withShopTx(deps.dbHandle.db, auth.shopId, async (tx) => {
+          const targetDate = d.businessDate ?? (await computeShopBusinessDate(tx, auth.shopId));
+          const current = await assertRegisterOpen(tx, auth.shopId, targetDate);
+          await tx.execute(sql`
+            SELECT id FROM daily_cash_registers
+            WHERE shop_id = ${auth.shopId}::uuid AND id = ${current.id}::uuid
+            FOR UPDATE
+          `);
+          const nextFloat = current.openingFloatPaise + d.amountPaise;
+          if (nextFloat < 0) {
+            throw new ApiHttpError(
+              400,
+              "OPENING_FLOAT_UNDERFLOW",
+              `Adjustment would reduce opening float below ₹0.00 (current opening float: ${current.openingFloatPaise} paise)`
+            );
+          }
+          await tx
+            .update(dailyCashRegisters)
+            .set({ openingFloatPaise: nextFloat })
+            .where(and(eq(dailyCashRegisters.shopId, auth.shopId), eq(dailyCashRegisters.id, current.id)));
+
+          const after = await getOrOpenDailyRegister(tx, auth.shopId, targetDate);
+          await tx.insert(gallaHistoryEvents).values({
+            shopId: auth.shopId,
+            registerId: current.id,
+            businessDate: targetDate,
+            eventType: "CASH_ADJUST",
+            amountDeltaPaise: d.amountPaise,
+            balanceAfterPaise: after.expectedCashPaise,
+            note: d.reason.trim(),
+            ...(auth.userId ? { createdByUserId: auth.userId } : {})
+          });
+          return after;
+        });
+        return reply.status(200).send({ register });
+      } catch (err) {
+        if (err instanceof ApiHttpError) {
+          await sendApiError(reply, err);
+          return;
+        }
+        throw err;
+      }
+    }
+  );
+
+  app.patch(
+    "/api/v1/galla/settings",
+    { schema: { tags: ["Expenses"], summary: "Configure daily Galla auto-reset mode and minimum threshold" } },
+    async (request, reply) => {
+      const auth = await requireShopAuth(request, reply, deps.dbHandle);
+      if (!auth || !deps.dbHandle) return;
+      const parsed = GallaSettingsUpdateRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid Galla settings", code: "VALIDATION_ERROR", issues: parsed.error.issues });
+      }
+      const d = parsed.data;
+      const updated = await withShopTx(deps.dbHandle.db, auth.shopId, async (tx) => {
+        await tx
+          .update(shops)
+          .set({
+            gallaResetMode: d.resetMode,
+            gallaCustomResetPaise: d.customResetPaise,
+            gallaMinThresholdPaise: d.minThresholdPaise,
+            updatedAt: new Date()
+          })
+          .where(eq(shops.id, auth.shopId));
+        const today = await computeShopBusinessDate(tx, auth.shopId);
+        return getOrOpenDailyRegister(tx, auth.shopId, today);
+      });
+      return reply.status(200).send({
+        settings: d,
+        todayRegister: updated
+      });
     }
   );
 }

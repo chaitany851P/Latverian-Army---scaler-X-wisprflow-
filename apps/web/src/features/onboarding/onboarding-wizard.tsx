@@ -54,8 +54,8 @@ export function OnboardingWizard({
   const [gstMode, setGstMode] = useState<GstMode>("unregistered");
   const [gstin, setGstin] = useState("");
   const [upiVpa, setUpiVpa] = useState("");
-  const [openingCashRupees, setOpeningCashRupees] = useState("1000.00");
-  const [seedDemoData, setSeedDemoData] = useState(true);
+  const [openingCashRupees, setOpeningCashRupees] = useState("0");
+  const [seedDemoData, setSeedDemoData] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -98,6 +98,7 @@ export function OnboardingWizard({
       ownerPhone: trimmedPhone,
       pin: trimmedPin,
       openingCashPaise: rupeesToPaise(parsedOpening),
+      timezone: "Asia/Kolkata",
       seedDemoData,
       ...(trimmedUpi ? { upiVpa: trimmedUpi } : {}),
       ...(gstMode !== "unregistered" && trimmedGstin ? { gstin: trimmedGstin } : {})
@@ -111,7 +112,7 @@ export function OnboardingWizard({
       if (err instanceof ApiError) {
         setErrorMsg(err.message);
       } else {
-        setErrorMsg("Unable to reach VoiceKhata API. You can continue in Local Sandbox.");
+        setErrorMsg("Unable to reach M.U.N.I.M.J.I. API. You can continue in Local Sandbox.");
       }
     } finally {
       setIsSubmitting(false);

@@ -4,7 +4,7 @@ test("counter human test bench generates bill and navigates full workspace route
   page
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "VoiceKhata" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MunimJi" })).toBeVisible();
 
   const desktopNav = page.getByRole("navigation", { name: "Workspace Sections" });
   await expect(desktopNav).toBeVisible();

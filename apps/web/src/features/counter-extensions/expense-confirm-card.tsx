@@ -9,7 +9,7 @@ import {
 import { CheckCircle2, PackagePlus, Receipt, Wallet } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
-import { ApiError, createExpense, createPurchase } from "../../lib/api-client";
+import { ApiError, createExpense, createPurchase, isOfflineNetworkError } from "../../lib/api-client";
 import { offlineCounterDb } from "../../lib/offline-db";
 import { enqueueNonSaleMutation, loadCachedProducts } from "../../lib/store-cache-db";
 import { getFeatureLabels } from "../../messages/feature-translations";
@@ -144,11 +144,8 @@ export function ExpenseConfirmCard({
             );
             return;
           } catch (err) {
-            if (
-              err instanceof ApiError &&
-              (err.status === 400 || err.status === 401 || err.status === 409 || err.status === 422)
-            ) {
-              setErrorMsg(err.message);
+            if (err instanceof ApiError || !isOfflineNetworkError(err)) {
+              setErrorMsg(err instanceof Error ? err.message : "Failed to save expense.");
               return;
             }
           }

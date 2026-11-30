@@ -36,7 +36,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="VoiceKhata Local ASR (faster-whisper)", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="MunimJi Local ASR (faster-whisper)", version="0.1.0", lifespan=lifespan)
 
 
 def _decode_audio_ffmpeg(file_path: str) -> np.ndarray:

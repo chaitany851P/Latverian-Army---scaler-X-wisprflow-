@@ -1,33 +1,25 @@
 import {
-  customerAliases,
-  customers,
-  inventoryBatches,
-  ledgerEntries,
-  looseBins,
-  productAliases,
-  products,
+  categories,
+  productUnitPresets,
   shops,
-  stockMovements,
-  suppliers,
   withShopTx,
+  withSystemScope,
   type DbHandle
 } from "@voicekhata/db";
 import {
   BootstrapResponseSchema,
-  getCatalogForPreset,
+  inferUnitCategory,
   ShopOnboardingRequestSchema,
   ShopOnboardingResponseSchema,
-  STARTER_CUSTOMERS,
   transliterateIndicToLatin,
-  type BootstrapProduct,
-  type SeedSku
+  UpdateShopSettingsRequestSchema,
+  type BootstrapProduct
 } from "@voicekhata/shared";
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { hashPin, normalizePhone, requireShopAuth, signAuthToken } from "../../lib/auth.js";
 import {
   acquireIdempotencyRecord,
-  addDaysIso,
   ApiHttpError,
   completeIdempotencyRecord,
   computeCustomerRiskSummaries,
@@ -37,53 +29,13 @@ import {
   getOrOpenDailyRegister,
   hashRequestPayload,
   mapShopRowToSummary,
+  normalizeShopSlug,
   sendApiError
 } from "../../lib/shop-math.js";
+import { seedStarterShopData } from "../../lib/shop-seeder.js";
 
 export interface ShopsRoutesDeps {
   dbHandle: DbHandle | null;
-}
-
-function resolveProductUnits(sku: SeedSku): {
-  baseUnit: "g" | "ml" | "pcs";
-  sellUnitBaseQty: number;
-  purchaseUnitName: string;
-  conversionFactorBase: number;
-  freshnessWindowDays: number | null;
-  minThresholdBase: number;
-} {
-  if (sku.skuType === "loose") {
-    const isLitre = sku.unitLabel.toLowerCase().includes("l");
-    const baseUnit: "g" | "ml" = isLitre ? "ml" : "g";
-    const sellUnitBaseQty = Math.max(1, Math.round(sku.baseMultiplier));
-    let freshnessWindowDays = 120;
-    if (sku.skuId.includes("ATTA")) {
-      freshnessWindowDays = 35;
-    } else if (
-      sku.skuId.includes("POTATO") ||
-      sku.skuId.includes("TOMATO") ||
-      sku.skuId.includes("ONION")
-    ) {
-      freshnessWindowDays = 10;
-    }
-    return {
-      baseUnit,
-      sellUnitBaseQty,
-      purchaseUnitName: "bori",
-      conversionFactorBase: 50_000,
-      freshnessWindowDays,
-      minThresholdBase: 5_000
-    };
-  }
-
-  return {
-    baseUnit: "pcs",
-    sellUnitBaseQty: 1,
-    purchaseUnitName: "peti",
-    conversionFactorBase: 12,
-    freshnessWindowDays: null,
-    minThresholdBase: 5
-  };
 }
 
 interface RawBootstrapProductRow {
@@ -105,6 +57,9 @@ interface RawBootstrapProductRow {
   seasonal_snoozed_until: string | null;
   freshness_window_days: number | null;
   min_threshold_base: number;
+  category_id: string | null;
+  category_name: string | null;
+  is_active: boolean;
   aliases: string[] | null;
   available_qty_base: number | string;
 }
@@ -148,7 +103,7 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
       }
 
       const data = parsed.data;
-      const normalizedPhone = normalizePhone(data.ownerPhone);
+      const normalizedPhone = data.ownerPhone ? normalizePhone(data.ownerPhone) : null;
       const trimmedUpi = data.upiVpa?.trim() || null;
       const trimmedGstin = data.gstin?.trim().toUpperCase() || null;
       const shopId = deterministicUuidFromKey("shop-onboarding", data.idempotencyKey);
@@ -160,7 +115,7 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
         upiVpa: trimmedUpi,
         gstin: trimmedGstin,
         ownerPhone: normalizedPhone,
-        pin: data.pin,
+        pin: data.pin ?? null,
         openingCashPaise: data.openingCashPaise,
         seedDemoData: data.seedDemoData
       });
@@ -224,8 +179,11 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
               upiVpa: trimmedUpi,
               gstin: trimmedGstin,
               ownerPhone: normalizedPhone,
-              pinHash: hashPin(data.pin),
+              pinHash: data.pin ? hashPin(data.pin) : null,
+              slug: normalizeShopSlug(data.slug?.trim() || data.name),
               openingCashPaise: data.openingCashPaise,
+              timezone: data.timezone,
+              coldStart: !data.seedDemoData,
               isOnboarded: true,
               onboardedAt: new Date()
             })
@@ -251,276 +209,13 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
           }
 
           const businessDate = await computeShopBusinessDate(tx, shopId);
-
-          const [defaultSupplier] = await tx
-            .insert(suppliers)
-            .values({
-              shopId,
-              name: "Local Wholesale Mandi",
-              nameNormalized: "local wholesale mandi",
-              leadTimeDays: 2,
-              isActive: true
-            })
-            .returning({ id: suppliers.id });
-
-          if (!defaultSupplier) {
-            throw new Error("Failed to create default supplier");
-          }
-
-          const catalog = getCatalogForPreset(data.presetType);
-          const insertedProducts: Array<{
-            id: string;
-            sku: SeedSku;
-            costPricePaise: number;
-            sellPricePaise: number;
-          }> = [];
-
-          for (let i = 0; i < catalog.length; i += 1) {
-            const sku = catalog[i];
-            if (!sku) continue;
-            const units = resolveProductUnits(sku);
-            const costPricePaise = Math.round(sku.sellPricePaise * 0.8);
-            const canonicalNorm = transliterateIndicToLatin(sku.canonicalName) || sku.skuId.toLowerCase();
-
-            const [createdProduct] = await tx
-              .insert(products)
-              .values({
-                shopId,
-                supplierId: defaultSupplier.id,
-                skuCode: sku.skuId,
-                canonicalName: sku.canonicalName,
-                canonicalNameNormalized: canonicalNorm,
-                skuType: sku.skuType,
-                baseUnit: units.baseUnit,
-                sellUnitName: sku.unitLabel,
-                sellUnitBaseQty: units.sellUnitBaseQty,
-                purchaseUnitName: units.purchaseUnitName,
-                conversionFactorBase: units.conversionFactorBase,
-                sellPricePaise: sku.sellPricePaise,
-                costPricePaise,
-                gstRateBps: Math.round(sku.gstPercent * 100),
-                isMrpInclusive: sku.isMrpInclusive,
-                freshnessWindowDays: units.freshnessWindowDays,
-                minThresholdBase: units.minThresholdBase,
-                isFrequent: i < 8,
-                isActive: true
-              })
-              .returning({ id: products.id });
-
-            if (!createdProduct) {
-              throw new Error(`Failed to insert starter product ${sku.skuId}`);
-            }
-
-            insertedProducts.push({
-              id: createdProduct.id,
-              sku,
-              costPricePaise,
-              sellPricePaise: sku.sellPricePaise
-            });
-
-            const seenAliases = new Set<string>();
-            const aliasRows: Array<{
-              shopId: string;
-              productId: string;
-              aliasText: string;
-              aliasNormalized: string;
-              languageCode: string;
-            }> = [];
-
-            for (const rawAlias of sku.aliases) {
-              const trimmedAlias = rawAlias.trim();
-              const normalizedAlias = transliterateIndicToLatin(trimmedAlias);
-              if (!trimmedAlias || !normalizedAlias || seenAliases.has(normalizedAlias)) {
-                continue;
-              }
-              seenAliases.add(normalizedAlias);
-              aliasRows.push({
-                shopId,
-                productId: createdProduct.id,
-                aliasText: trimmedAlias,
-                aliasNormalized: normalizedAlias,
-                languageCode: data.defaultLanguage
-              });
-            }
-
-            if (aliasRows.length > 0) {
-              await tx.insert(productAliases).values(aliasRows);
-            }
-          }
-
-          const packedItems = insertedProducts.filter((p) => p.sku.skuType === "packed");
-          const looseItems = insertedProducts.filter((p) => p.sku.skuType === "loose");
-
-          for (let i = 0; i < looseItems.length; i += 1) {
-            const item = looseItems[i];
-            if (!item) continue;
-            const openingQty = data.seedDemoData ? 25_000 : 0;
-            const isFallbackAgedDeadStock =
-              data.seedDemoData && packedItems.length < 2 && i === looseItems.length - 1;
-            const agedTimestamp = isFallbackAgedDeadStock
-              ? new Date(Date.now() - 40 * 86_400_000)
-              : new Date();
-
-            const [createdBin] = await tx
-              .insert(looseBins)
-              .values({
-                shopId,
-                productId: item.id,
-                qtyRemainingBase: openingQty,
-                lastRestockedAt: agedTimestamp,
-                binLastEmptiedAt: agedTimestamp
-              })
-              .returning({ id: looseBins.id });
-
-            if (createdBin && openingQty > 0) {
-              await tx.insert(stockMovements).values({
-                shopId,
-                productId: item.id,
-                looseBinId: createdBin.id,
-                movementType: "OPENING_STOCK",
-                qtyDeltaBase: openingQty,
-                unitCostPaiseSnapshot: item.costPricePaise,
-                note: "Opening demo loose bin stock",
-                createdAt: agedTimestamp
-              });
-            }
-          }
-
-          let seededCustomersCount = 0;
-
-          if (data.seedDemoData) {
-            for (let i = 0; i < packedItems.length; i += 1) {
-              const item = packedItems[i];
-              if (!item) continue;
-
-              const isNearExpiry = i === 0;
-              const isDeadStock = packedItems.length >= 2 && i === packedItems.length - 1;
-              const qtyBase = isDeadStock ? 15 : isNearExpiry ? 12 : 24;
-              const expiryDate = isNearExpiry
-                ? addDaysIso(businessDate, 3)
-                : isDeadStock
-                  ? addDaysIso(businessDate, 180)
-                  : addDaysIso(businessDate, 90);
-              const receivedAt = isDeadStock
-                ? new Date(Date.now() - 40 * 86_400_000)
-                : new Date();
-              const batchNo = isNearExpiry
-                ? "EXP-SOON-01"
-                : isDeadStock
-                  ? "DEAD-STOCK-01"
-                  : "OPENING-01";
-
-              const [createdBatch] = await tx
-                .insert(inventoryBatches)
-                .values({
-                  shopId,
-                  productId: item.id,
-                  batchNo,
-                  qtyInitialBase: qtyBase,
-                  qtyRemainingBase: qtyBase,
-                  costPricePaise: item.costPricePaise,
-                  mrpPaise: item.sellPricePaise,
-                  expiryDate,
-                  status: "ACTIVE",
-                  receivedAt
-                })
-                .returning({ id: inventoryBatches.id });
-
-              if (createdBatch) {
-                await tx.insert(stockMovements).values({
-                  shopId,
-                  productId: item.id,
-                  batchId: createdBatch.id,
-                  movementType: "OPENING_STOCK",
-                  qtyDeltaBase: qtyBase,
-                  unitCostPaiseSnapshot: item.costPricePaise,
-                  note: "Opening demo batch stock",
-                  createdAt: receivedAt
-                });
-              }
-            }
-
-            for (const seedCust of STARTER_CUSTOMERS) {
-              const isRed = seedCust.riskTier === "RED";
-              const isAmber = seedCust.riskTier === "AMBER";
-              const creditLimitPaise = isAmber ? 50_000 : 200_000;
-              const billingCycleDay = seedCust.riskTier === "GREEN" ? 5 : null;
-              const displayNorm =
-                transliterateIndicToLatin(seedCust.displayName) || seedCust.customerId.toLowerCase();
-
-              const [createdCustomer] = await tx
-                .insert(customers)
-                .values({
-                  shopId,
-                  customerCode: seedCust.customerId,
-                  displayName: seedCust.displayName,
-                  displayNameNormalized: displayNorm,
-                  preferredLang: data.defaultLanguage,
-                  creditLimitPaise,
-                  billingCycleDay,
-                  isActive: true
-                })
-                .returning({ id: customers.id });
-
-              if (!createdCustomer) {
-                throw new Error(`Failed to insert starter customer ${seedCust.customerId}`);
-              }
-              seededCustomersCount += 1;
-
-              const seenCustAliases = new Set<string>();
-              const custAliasRows: Array<{
-                shopId: string;
-                customerId: string;
-                aliasText: string;
-                aliasNormalized: string;
-              }> = [];
-              for (const rawAlias of seedCust.aliases) {
-                const trimmedAlias = rawAlias.trim();
-                const normAlias = transliterateIndicToLatin(trimmedAlias);
-                if (!trimmedAlias || !normAlias || seenCustAliases.has(normAlias)) {
-                  continue;
-                }
-                seenCustAliases.add(normAlias);
-                custAliasRows.push({
-                  shopId,
-                  customerId: createdCustomer.id,
-                  aliasText: trimmedAlias,
-                  aliasNormalized: normAlias
-                });
-              }
-              if (custAliasRows.length > 0) {
-                await tx.insert(customerAliases).values(custAliasRows);
-              }
-
-              if (seedCust.previousBalancePaise > 0) {
-                const entryDate = isRed
-                  ? addDaysIso(businessDate, -25)
-                  : isAmber
-                    ? addDaysIso(businessDate, -5)
-                    : businessDate;
-                const dueDate = isRed
-                  ? addDaysIso(businessDate, -10)
-                  : isAmber
-                    ? addDaysIso(businessDate, 2)
-                    : addDaysIso(businessDate, 15);
-
-                await tx.insert(ledgerEntries).values({
-                  shopId,
-                  partyType: "CUSTOMER",
-                  customerId: createdCustomer.id,
-                  txIdempotencyKey: `onboard-seed:${shopId}:${seedCust.customerId}`,
-                  entrySeq: 1,
-                  entryType: "SALE_DEBIT",
-                  direction: "DEBIT",
-                  paymentMode: "CREDIT",
-                  amountPaise: seedCust.previousBalancePaise,
-                  entryDate,
-                  dueDate,
-                  note: "Opening demo khata balance"
-                });
-              }
-            }
-          }
+          const { seededProductsCount, seededCustomersCount } = await seedStarterShopData(tx, {
+            shopId,
+            presetType: data.presetType,
+            defaultLanguage: data.defaultLanguage,
+            businessDate,
+            seedDemoData: data.seedDemoData
+          });
 
           await getOrOpenDailyRegister(tx, shopId, businessDate);
 
@@ -529,7 +224,7 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
             shop: mapShopRowToSummary(createdShop),
             token,
             expiresAt,
-            seededProductsCount: insertedProducts.length,
+            seededProductsCount,
             seededCustomersCount,
             idempotentReplay: false
           });
@@ -542,7 +237,7 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
             responseStatus: 200,
             responseBody: {
               shopId,
-              seededProductsCount: insertedProducts.length,
+              seededProductsCount,
               seededCustomersCount
             }
           });
@@ -676,6 +371,9 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
               to_char(p.seasonal_snoozed_until, 'YYYY-MM-DD') AS seasonal_snoozed_until,
               p.freshness_window_days,
               p.min_threshold_base,
+              p.category_id,
+              c.name AS category_name,
+              p.is_active,
               COALESCE(
                 array_agg(DISTINCT pa.alias_normalized) FILTER (WHERE pa.alias_normalized IS NOT NULL),
                 '{}'
@@ -685,6 +383,8 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
                 ELSE COALESCE(lb.qty_remaining_base, 0)
               END::bigint AS available_qty_base
             FROM products p
+            LEFT JOIN categories c
+              ON c.shop_id = p.shop_id AND c.id = p.category_id
             LEFT JOIN product_aliases pa
               ON pa.shop_id = p.shop_id AND pa.product_id = p.id
             LEFT JOIN (
@@ -697,9 +397,33 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
             LEFT JOIN loose_bins lb
               ON lb.shop_id = p.shop_id AND lb.product_id = p.id
             WHERE p.shop_id = ${auth.shopId}::uuid AND p.is_active = true
-            GROUP BY p.id, b.batch_qty, lb.qty_remaining_base
+            GROUP BY p.id, c.name, b.batch_qty, lb.qty_remaining_base
             ORDER BY p.is_frequent DESC, p.canonical_name ASC
           `);
+
+          const presetRows = await tx
+            .select()
+            .from(productUnitPresets)
+            .where(eq(productUnitPresets.shopId, auth.shopId))
+            .orderBy(asc(productUnitPresets.sortOrder));
+          const presetsByProduct = new Map<string, Array<{ id: string; label: string; qtyBase: number; unitName: string; sortOrder: number }>>();
+          for (const pr of presetRows) {
+            const list = presetsByProduct.get(pr.productId) ?? [];
+            list.push({
+              id: pr.id,
+              label: pr.label,
+              qtyBase: Number(pr.qtyBase),
+              unitName: pr.unitName,
+              sortOrder: pr.sortOrder
+            });
+            presetsByProduct.set(pr.productId, list);
+          }
+
+          const categoryRows = await tx
+            .select({ id: categories.id, name: categories.name })
+            .from(categories)
+            .where(eq(categories.shopId, auth.shopId))
+            .orderBy(asc(categories.name));
 
           const rawProducts = productRes.rows as unknown as RawBootstrapProductRow[];
           const mappedProducts: BootstrapProduct[] = rawProducts.map((row) => ({
@@ -726,7 +450,12 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
             freshnessWindowDays:
               row.freshness_window_days !== null ? Number(row.freshness_window_days) : null,
             minThresholdBase: Number(row.min_threshold_base),
-            availableQtyBase: Number(row.available_qty_base)
+            availableQtyBase: Number(row.available_qty_base),
+            categoryId: row.category_id ?? null,
+            categoryName: row.category_name ?? null,
+            unitCategory: inferUnitCategory(row.base_unit),
+            isActive: row.is_active,
+            unitPresets: presetsByProduct.get(row.id) ?? []
           }));
 
           const customerMap = await computeCustomerRiskSummaries(tx, auth.shopId, businessDate);
@@ -736,7 +465,8 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
             shop: mapShopRowToSummary(shopRow),
             products: mappedProducts,
             customers: Array.from(customerMap.values()),
-            register
+            register,
+            categories: categoryRows
           });
         });
 
@@ -745,6 +475,107 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
         if (err instanceof ApiHttpError) {
           await sendApiError(reply, err);
           return;
+        }
+        throw err;
+      }
+    }
+  );
+
+  app.get(
+    "/api/v1/shops/check-slug",
+    { schema: { tags: ["Shops"], summary: "Check whether a shop handle slug is available" } },
+    async (request, reply) => {
+      if (!deps.dbHandle) {
+        return reply.status(503).send({ error: "Database is not configured", code: "DB_UNAVAILABLE" });
+      }
+      const raw = String((request.query as { slug?: string }).slug ?? "").trim();
+      const normalized = normalizeShopSlug(raw);
+      const found = await withSystemScope(deps.dbHandle.db, async (tx) => {
+        const [row] = await tx
+          .select({ id: shops.id })
+          .from(shops)
+          .where(eq(shops.slug, normalized))
+          .limit(1);
+        return row ?? null;
+      });
+      return reply.status(200).send({
+        slug: normalized,
+        available: found === null
+      });
+    }
+  );
+
+  app.patch(
+    "/api/v1/shops/settings",
+    { schema: { tags: ["Shops"], summary: "Update shop profile, identity slug, custom domain, and Galla rules" } },
+    async (request, reply) => {
+      const auth = await requireShopAuth(request, reply, deps.dbHandle);
+      if (!auth || !deps.dbHandle) {
+        return;
+      }
+
+      const parsed = UpdateShopSettingsRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: "Invalid shop settings payload",
+          code: "VALIDATION_ERROR",
+          issues: parsed.error.issues
+        });
+      }
+
+      const d = parsed.data;
+      try {
+        const updatedShop = await withShopTx(deps.dbHandle.db, auth.shopId, async (tx) => {
+          const patch: Record<string, unknown> = { updatedAt: new Date() };
+          if (d.name !== undefined) patch["name"] = d.name.trim();
+          if (d.slug !== undefined) patch["slug"] = normalizeShopSlug(d.slug);
+          if (d.customDomain !== undefined) {
+            patch["customDomain"] = d.customDomain ? d.customDomain.trim().toLowerCase() : null;
+          }
+          if (d.defaultLanguage !== undefined) patch["defaultLanguage"] = d.defaultLanguage;
+          if (d.timezone !== undefined) patch["timezone"] = d.timezone.trim();
+          if (d.gstMode !== undefined) patch["gstMode"] = d.gstMode;
+          if (d.gstin !== undefined) patch["gstin"] = d.gstin ? d.gstin.trim().toUpperCase() : null;
+          if (d.upiVpa !== undefined) patch["upiVpa"] = d.upiVpa ? d.upiVpa.trim() : null;
+          if (d.openingCashPaise !== undefined) patch["openingCashPaise"] = d.openingCashPaise;
+          if (d.expiryAlertDays !== undefined) patch["expiryAlertDays"] = d.expiryAlertDays;
+          if (d.gallaResetMode !== undefined) patch["gallaResetMode"] = d.gallaResetMode;
+          if (d.gallaCustomResetPaise !== undefined) patch["gallaCustomResetPaise"] = d.gallaCustomResetPaise;
+          if (d.gallaMinThresholdPaise !== undefined) patch["gallaMinThresholdPaise"] = d.gallaMinThresholdPaise;
+          if (d.settings !== undefined) patch["settings"] = d.settings;
+
+          const [row] = await tx
+            .update(shops)
+            .set(patch)
+            .where(eq(shops.id, auth.shopId))
+            .returning();
+
+          if (!row) {
+            throw new ApiHttpError(404, "SHOP_NOT_FOUND", "Authenticated shop not found");
+          }
+          return row;
+        });
+
+        return reply.status(200).send({
+          shop: mapShopRowToSummary(updatedShop)
+        });
+      } catch (err) {
+        if (err instanceof ApiHttpError) {
+          await sendApiError(reply, err);
+          return;
+        }
+        const pgCode = extractPgErrorCode(err);
+        if (pgCode === "23505") {
+          return reply.status(409).send({
+            error: "Shop slug or custom domain is already in use",
+            code: "SLUG_CONFLICT"
+          });
+        }
+        if (pgCode === "23514") {
+          return reply.status(400).send({
+            error: "Invalid slug, domain, GSTIN, or UPI format",
+            code: "CHECK_CONSTRAINT_FAILED"
+          });
         }
         throw err;
       }

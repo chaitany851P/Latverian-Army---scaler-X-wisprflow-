@@ -89,7 +89,7 @@ export function buildGeneratedBill(params: {
   const customerName = params.customerName ?? "Walk-in Customer";
 
   const lines: string[] = [
-    `VoiceKhata Retail Bill (${params.preset.toUpperCase()})`,
+    `MunimJi Retail Bill (${params.preset.toUpperCase()})`,
     `Bill No: ${billNumber} | ${issuedAtLabel}`,
     `Customer: ${customerName}`,
     "----------------------------------------"

@@ -14,6 +14,7 @@ import {
 } from "@voicekhata/shared";
 import type { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
+import type { UnifiedAiService } from "../ai/ai-service.js";
 
 const GeminiRawExtractionSchema = z.object({
   intent: z.enum(["SALE", "PURCHASE", "EXPENSE", "PAYMENT", "QUERY", "CORRECTION"]),
@@ -48,7 +49,8 @@ const GeminiRawExtractionSchema = z.object({
  * (no English pivot) constrained strictly to retrieved shop SKU/customer candidates.
  */
 export async function extractVoiceDraftWithGemini(params: {
-  client: GoogleGenAI;
+  client?: GoogleGenAI | null;
+  aiService?: UnifiedAiService;
   transcript: string;
   preset: StorePreset;
   catalog?: SeedSku[];
@@ -74,31 +76,41 @@ export async function extractVoiceDraftWithGemini(params: {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 4500);
   try {
-    const response = await Promise.race([
-      params.client.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json",
-          temperature: 0
+    let extracted: z.infer<typeof GeminiRawExtractionSchema> | null = null;
+    if (params.aiService) {
+      const aiRes = await params.aiService.generateStructuredJson(
+        prompt,
+        GeminiRawExtractionSchema,
+        params.timeoutMs ?? 4500
+      );
+      extracted = aiRes?.data ?? null;
+    } else if (params.client) {
+      const response = await Promise.race([
+        params.client.models.generateContent({
+          model: "gemini-2.5-flash",
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            temperature: 0
+          }
+        }),
+        new Promise<never>((_resolve, reject) => {
+          controller.signal.addEventListener("abort", () => reject(new Error("Gemini timeout")));
+        })
+      ]);
+
+      const rawText = response.text?.trim();
+      if (rawText) {
+        const parsedRaw = GeminiRawExtractionSchema.safeParse(JSON.parse(rawText));
+        if (parsedRaw.success) {
+          extracted = parsedRaw.data;
         }
-      }),
-      new Promise<never>((_resolve, reject) => {
-        controller.signal.addEventListener("abort", () => reject(new Error("Gemini timeout")));
-      })
-    ]);
-
-    const rawText = response.text?.trim();
-    if (!rawText) {
-      return null;
+      }
     }
 
-    const parsedRaw = GeminiRawExtractionSchema.safeParse(JSON.parse(rawText));
-    if (!parsedRaw.success) {
+    if (!extracted) {
       return null;
     }
-
-    const extracted = parsedRaw.data;
     const matchedSkus: SeedSku[] = [];
     const items: TransactionDraft["items"] = [];
     for (const row of extracted.items) {

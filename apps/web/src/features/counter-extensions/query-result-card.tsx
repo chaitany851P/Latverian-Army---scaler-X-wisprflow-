@@ -219,6 +219,7 @@ export function QueryResultCard({
   const signature = spec
     ? JSON.stringify({
         spec,
+        locale,
         transcript: bridge.transcript,
         auth: isAuthenticated,
         online: isOnline,
@@ -242,7 +243,26 @@ export function QueryResultCard({
     setRevealed(false);
     setErrorMsg(null);
 
-    if (!isAuthenticated || !isOnline) {
+    if (!isOnline) {
+      if (isAuthenticated) {
+        setResult(null);
+        setErrorMsg("Offline: reconnect to query your live store database.");
+        return;
+      }
+      setResult(
+        buildFallbackQueryResponse({
+          spec,
+          preset,
+          cachedProducts,
+          cachedCustomers,
+          register,
+          isAuthenticated
+        })
+      );
+      return;
+    }
+
+    if (!isAuthenticated) {
       setResult(
         buildFallbackQueryResponse({
           spec,
@@ -271,7 +291,7 @@ export function QueryResultCard({
       ...(spec.productQuery ? { productQuery: spec.productQuery } : {})
     };
 
-    void askVoiceQuery(requestBody)
+    void askVoiceQuery(requestBody, locale)
       .then((res) => {
         if (!cancelled) {
           setResult(res);
@@ -279,8 +299,14 @@ export function QueryResultCard({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        if (err instanceof ApiError && (err.status === 400 || err.status === 404 || err.status === 422)) {
+        if (err instanceof ApiError) {
           setErrorMsg(err.message);
+          return;
+        }
+        if (isAuthenticated) {
+          setResult(null);
+          setErrorMsg(err instanceof Error ? err.message : "Failed to load live query result.");
+          return;
         }
         setResult(
           buildFallbackQueryResponse({

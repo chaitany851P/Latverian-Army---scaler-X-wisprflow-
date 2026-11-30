@@ -8,6 +8,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgPolicy,
   pgTable,
   primaryKey,
@@ -19,6 +20,9 @@ import {
   uuid
 } from "drizzle-orm/pg-core";
 
+const currentShopIdExpr = sql`(SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)`;
+const systemScopeExpr = sql`current_setting('app.system_scope', true) = 'system'`;
+
 const tenantPolicy = (tableName: string) =>
   pgPolicy(`${tableName}_tenant_isolation`, {
     for: "all",
@@ -26,6 +30,67 @@ const tenantPolicy = (tableName: string) =>
     using: sql`shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)`,
     withCheck: sql`shop_id = (SELECT NULLIF(current_setting('app.current_shop_id', true), '')::uuid)`
   });
+
+// 0a. USERS
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    passwordHash: text("password_hash"),
+    emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    avatarUrl: text("avatar_url"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    unique("uq_users_email").on(t.email),
+    check(
+      "chk_users_email_lowercase",
+      sql`email = lower(trim(email)) AND email ~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$'`
+    ),
+    check("chk_users_name_nonempty", sql`length(trim(name)) > 0`),
+    pgPolicy("users_system_all", {
+      for: "all",
+      to: "public",
+      using: systemScopeExpr,
+      withCheck: systemScopeExpr
+    }),
+    pgPolicy("users_tenant_member_select", {
+      for: "select",
+      to: "public",
+      using: sql`EXISTS (SELECT 1 FROM public.shop_memberships m WHERE m.user_id = users.id AND m.shop_id = ${currentShopIdExpr})`
+    })
+  ]
+);
+
+// 0b. USER IDENTITIES (email + google)
+export const userIdentities = pgTable(
+  "user_identities",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    providerUserId: text("provider_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    unique("uq_user_identities_provider_uid").on(t.provider, t.providerUserId),
+    unique("uq_user_identities_user_provider").on(t.userId, t.provider),
+    index("idx_user_identities_user").on(t.userId),
+    check("chk_user_identities_provider", sql`provider IN ('email', 'google')`),
+    check("chk_user_identities_provider_uid_nonempty", sql`length(trim(provider_user_id)) > 0`),
+    pgPolicy("user_identities_system_all", {
+      for: "all",
+      to: "public",
+      using: systemScopeExpr,
+      withCheck: systemScopeExpr
+    })
+  ]
+);
 
 // 1. SHOPS (Backwards-compatible extension of baseline table)
 export const shops = pgTable(
@@ -46,13 +111,39 @@ export const shops = pgTable(
     expiryAlertDays: integer("expiry_alert_days").notNull().default(5),
     isOnboarded: boolean("is_onboarded").notNull().default(false),
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+    slug: text("slug"),
+    customDomain: text("custom_domain"),
+    ownerUserId: uuid("owner_user_id").references(() => users.id, { onDelete: "restrict" }),
+    coldStart: boolean("cold_start").notNull().default(true),
+    gallaResetMode: text("galla_reset_mode").notNull().default("ZERO"),
+    gallaCustomResetPaise: bigint("galla_custom_reset_paise", { mode: "number" }).notNull().default(0),
+    gallaMinThresholdPaise: bigint("galla_min_threshold_paise", { mode: "number" }).notNull().default(0),
+    settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
   },
   (t) => [
     uniqueIndex("uq_shops_owner_phone")
       .on(t.ownerPhone)
       .where(sql`owner_phone IS NOT NULL`),
+    uniqueIndex("uq_shops_slug")
+      .on(t.slug)
+      .where(sql`slug IS NOT NULL`),
+    uniqueIndex("uq_shops_custom_domain")
+      .on(t.customDomain)
+      .where(sql`custom_domain IS NOT NULL`),
+    index("idx_shops_owner_user")
+      .on(t.ownerUserId)
+      .where(sql`owner_user_id IS NOT NULL`),
     check("chk_shops_name_nonempty", sql`length(trim(name)) > 0`),
+    check("chk_shops_slug_normalized", sql`slug IS NULL OR slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'`),
+    check(
+      "chk_shops_custom_domain_norm",
+      sql`custom_domain IS NULL OR (custom_domain = lower(trim(custom_domain)) AND custom_domain ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')`
+    ),
+    check("chk_shops_galla_reset_mode", sql`galla_reset_mode IN ('ZERO', 'CUSTOM', 'CARRY_FORWARD')`),
+    check("chk_shops_galla_custom_reset_nonneg", sql`galla_custom_reset_paise >= 0`),
+    check("chk_shops_galla_min_threshold_nonneg", sql`galla_min_threshold_paise >= 0`),
+    check("chk_shops_settings_object", sql`jsonb_typeof(settings) = 'object'`),
     check(
       "chk_shops_preset_type",
       sql`preset_type IN ('kirana', 'dairy', 'produce', 'stationery', 'general', 'mini_supermarket')`
@@ -96,6 +187,101 @@ export const shops = pgTable(
   ]
 );
 
+// 1b. SHOP MEMBERSHIPS
+export const shopMemberships = pgTable(
+  "shop_memberships",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    unique("uq_shop_memberships_shop_user").on(t.shopId, t.userId),
+    index("idx_shop_memberships_user").on(t.userId, t.shopId),
+    check("chk_shop_memberships_role", sql`role IN ('OWNER', 'MANAGER', 'STAFF')`),
+    pgPolicy("shop_memberships_tenant_or_system", {
+      for: "all",
+      to: "public",
+      using: sql`shop_id = ${currentShopIdExpr} OR ${systemScopeExpr}`,
+      withCheck: sql`shop_id = ${currentShopIdExpr} OR ${systemScopeExpr}`
+    })
+  ]
+);
+
+// 1c. SESSIONS
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    activeShopId: uuid("active_shop_id").references(() => shops.id, { onDelete: "set null" }),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    unique("uq_sessions_token_hash").on(t.tokenHash),
+    index("idx_sessions_user_active")
+      .on(t.userId, t.expiresAt.desc())
+      .where(sql`revoked_at IS NULL`),
+    index("idx_sessions_active_shop")
+      .on(t.activeShopId)
+      .where(sql`active_shop_id IS NOT NULL`),
+    check("chk_sessions_token_hash_nonempty", sql`length(trim(token_hash)) > 0`),
+    check("chk_sessions_expiry_after_create", sql`expires_at > created_at`),
+    pgPolicy("sessions_system_all", {
+      for: "all",
+      to: "public",
+      using: systemScopeExpr,
+      withCheck: systemScopeExpr
+    })
+  ]
+);
+
+// 1d. EMAIL VERIFICATION TOKENS
+export const emailVerificationTokens = pgTable(
+  "email_verification_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    unique("uq_email_verification_tokens_hash").on(t.tokenHash),
+    index("idx_evt_user_unused")
+      .on(t.userId, t.createdAt.desc())
+      .where(sql`used_at IS NULL`),
+    check(
+      "chk_evt_email_lowercase",
+      sql`email = lower(trim(email)) AND email ~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$'`
+    ),
+    check("chk_evt_token_hash_nonempty", sql`length(trim(token_hash)) > 0`),
+    check("chk_evt_expiry_after_create", sql`expires_at > created_at`),
+    pgPolicy("email_verification_tokens_system_all", {
+      for: "all",
+      to: "public",
+      using: systemScopeExpr,
+      withCheck: systemScopeExpr
+    })
+  ]
+);
+
 // 2. SUPPLIERS
 export const suppliers = pgTable(
   "suppliers",
@@ -125,6 +311,32 @@ export const suppliers = pgTable(
   ]
 );
 
+// 2b. CATEGORIES
+export const categories = pgTable(
+  "categories",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    nameNormalized: text("name_normalized").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    unique("uq_categories_shop_id").on(t.shopId, t.id),
+    unique("uq_categories_shop_name_norm").on(t.shopId, t.nameNormalized),
+    index("idx_categories_name_trgm").using("gin", t.nameNormalized.op("gin_trgm_ops")),
+    check("chk_categories_name_nonempty", sql`length(trim(name)) > 0`),
+    check(
+      "chk_categories_name_norm",
+      sql`length(trim(name_normalized)) > 0 AND name_normalized = lower(trim(name_normalized))`
+    ),
+    tenantPolicy("categories")
+  ]
+);
+
 // 3. PRODUCTS
 export const products = pgTable(
   "products",
@@ -134,6 +346,9 @@ export const products = pgTable(
       .notNull()
       .references(() => shops.id, { onDelete: "restrict" }),
     supplierId: uuid("supplier_id"),
+    categoryId: uuid("category_id"),
+    unitCategory: text("unit_category").notNull().default("count"),
+    isDeleted: boolean("is_deleted").notNull().default(false),
     skuCode: text("sku_code"),
     canonicalName: text("canonical_name").notNull(),
     canonicalNameNormalized: text("canonical_name_normalized").notNull(),
@@ -164,6 +379,18 @@ export const products = pgTable(
       columns: [t.shopId, t.supplierId],
       foreignColumns: [suppliers.shopId, suppliers.id]
     }).onDelete("restrict"),
+    foreignKey({
+      name: "fk_products_shop_category",
+      columns: [t.shopId, t.categoryId],
+      foreignColumns: [categories.shopId, categories.id]
+    }).onDelete("restrict"),
+    index("idx_products_shop_category")
+      .on(t.shopId, t.categoryId)
+      .where(sql`category_id IS NOT NULL`),
+    index("idx_products_shop_live")
+      .on(t.shopId, t.isActive, t.skuType)
+      .where(sql`is_deleted = false`),
+    check("chk_products_unit_category_nonempty", sql`length(trim(unit_category)) > 0`),
     uniqueIndex("uq_products_shop_sku_code")
       .on(t.shopId, t.skuCode)
       .where(sql`sku_code IS NOT NULL`),
@@ -221,6 +448,72 @@ export const productAliases = pgTable(
       sql`length(trim(alias_text)) > 0 AND length(trim(alias_normalized)) > 0`
     ),
     tenantPolicy("product_aliases")
+  ]
+);
+
+// 4b. PRODUCT UNIT PRESETS
+export const productUnitPresets = pgTable(
+  "product_unit_presets",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "restrict" }),
+    productId: uuid("product_id").notNull(),
+    label: text("label").notNull(),
+    qtyBase: bigint("qty_base", { mode: "number" }).notNull(),
+    unitName: text("unit_name").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    foreignKey({
+      name: "fk_product_unit_presets_product",
+      columns: [t.shopId, t.productId],
+      foreignColumns: [products.shopId, products.id]
+    }).onDelete("cascade"),
+    unique("uq_product_unit_presets_shop_prod_label").on(t.shopId, t.productId, t.label),
+    index("idx_product_unit_presets_shop_product").on(t.shopId, t.productId, t.sortOrder),
+    check("chk_pup_label_nonempty", sql`length(trim(label)) > 0`),
+    check("chk_pup_qty_base_pos", sql`qty_base > 0`),
+    check("chk_pup_unit_name_nonempty", sql`length(trim(unit_name)) > 0`),
+    check("chk_pup_sort_order_nonneg", sql`sort_order >= 0`),
+    tenantPolicy("product_unit_presets")
+  ]
+);
+
+// 4c. PRICE HISTORY
+export const priceHistory = pgTable(
+  "price_history",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "restrict" }),
+    productId: uuid("product_id").notNull(),
+    changedByUserId: uuid("changed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    priceType: text("price_type").notNull(),
+    oldPaise: bigint("old_paise", { mode: "number" }).notNull(),
+    newPaise: bigint("new_paise", { mode: "number" }).notNull(),
+    source: text("source").notNull().default("MANUAL"),
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    foreignKey({
+      name: "fk_price_history_product",
+      columns: [t.shopId, t.productId],
+      foreignColumns: [products.shopId, products.id]
+    }).onDelete("restrict"),
+    index("idx_price_history_shop_prod_created").on(t.shopId, t.productId, t.createdAt.desc()),
+    index("idx_price_history_changed_by")
+      .on(t.changedByUserId)
+      .where(sql`changed_by_user_id IS NOT NULL`),
+    check("chk_price_history_type", sql`price_type IN ('SELL_MRP', 'COST_PRICE')`),
+    check("chk_price_history_paise_nonneg", sql`old_paise >= 0 AND new_paise >= 0`),
+    check("chk_price_history_source_nonempty", sql`length(trim(source)) > 0`),
+    tenantPolicy("price_history")
   ]
 );
 
@@ -318,7 +611,12 @@ export const purchaseReceipts = pgTable(
     source: text("source").notNull().default("MANUAL"),
     purchaseDate: date("purchase_date", { mode: "string" }).notNull(),
     receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidReason: text("void_reason"),
+    voidBusinessDate: date("void_business_date", { mode: "string" }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
   },
   (t) => [
     unique("uq_purchase_receipts_shop_id").on(t.shopId, t.id),
@@ -332,7 +630,17 @@ export const purchaseReceipts = pgTable(
       .on(t.shopId, t.supplierId)
       .where(sql`supplier_id IS NOT NULL`),
     index("idx_purchase_receipts_shop_date").on(t.shopId, t.purchaseDate),
+    index("idx_purchase_receipts_void_date")
+      .on(t.shopId, t.voidBusinessDate)
+      .where(sql`status = 'VOIDED' AND void_business_date IS NOT NULL`),
+    index("idx_purchase_receipts_created_by")
+      .on(t.createdByUserId)
+      .where(sql`created_by_user_id IS NOT NULL`),
     check("chk_purchase_receipts_status", sql`status IN ('COMMITTED', 'VOIDED')`),
+    check(
+      "chk_purchase_receipts_void_ts",
+      sql`(status = 'VOIDED' AND voided_at IS NOT NULL AND void_business_date IS NOT NULL) OR (status <> 'VOIDED' AND voided_at IS NULL AND void_business_date IS NULL)`
+    ),
     check("chk_purchase_receipts_source", sql`source IN ('VOICE', 'MANUAL', 'OCR', 'OFFLINE_SYNC')`),
     check(
       "chk_purchase_receipts_amounts_nonneg",
@@ -344,6 +652,55 @@ export const purchaseReceipts = pgTable(
     ),
     check("chk_purchase_receipts_credit_supplier", sql`credit_paise = 0 OR supplier_id IS NOT NULL`),
     tenantPolicy("purchase_receipts")
+  ]
+);
+
+// 7b. PURCHASE ITEMS (Line-item breakdown for purchase receipts)
+export const purchaseItems = pgTable(
+  "purchase_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "restrict" }),
+    purchaseReceiptId: uuid("purchase_receipt_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    productNameSnapshot: text("product_name_snapshot").notNull(),
+    purchaseUnitName: text("purchase_unit_name").notNull().default("pcs"),
+    qtyPurchaseUnits: numeric("qty_purchase_units", { precision: 14, scale: 3, mode: "number" }).notNull(),
+    qtyBaseAdded: bigint("qty_base_added", { mode: "number" }).notNull(),
+    costPerUnitPaise: bigint("cost_per_unit_paise", { mode: "number" }).notNull().default(0),
+    mrpPerUnitPaise: bigint("mrp_per_unit_paise", { mode: "number" }).notNull().default(0),
+    lineTotalPaise: bigint("line_total_paise", { mode: "number" }).notNull(),
+    batchNo: text("batch_no"),
+    expiryDate: date("expiry_date", { mode: "string" }),
+    isVoided: boolean("is_voided").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    unique("uq_purchase_items_shop_id").on(t.shopId, t.id),
+    foreignKey({
+      name: "fk_purchase_items_receipt",
+      columns: [t.shopId, t.purchaseReceiptId],
+      foreignColumns: [purchaseReceipts.shopId, purchaseReceipts.id]
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "fk_purchase_items_product",
+      columns: [t.shopId, t.productId],
+      foreignColumns: [products.shopId, products.id]
+    }).onDelete("restrict"),
+    index("idx_purchase_items_shop_receipt").on(t.shopId, t.purchaseReceiptId),
+    index("idx_purchase_items_shop_prod_created").on(t.shopId, t.productId, t.createdAt.desc()),
+    check("chk_purchase_items_name_nonempty", sql`length(trim(product_name_snapshot)) > 0`),
+    check("chk_purchase_items_unit_nonempty", sql`length(trim(purchase_unit_name)) > 0`),
+    check("chk_purchase_items_qty_units_pos", sql`qty_purchase_units > 0`),
+    check("chk_purchase_items_qty_base_pos", sql`qty_base_added > 0`),
+    check(
+      "chk_purchase_items_money_nonneg",
+      sql`cost_per_unit_paise >= 0 AND mrp_per_unit_paise >= 0 AND line_total_paise >= 0`
+    ),
+    tenantPolicy("purchase_items")
   ]
 );
 
@@ -562,6 +919,7 @@ export const invoiceItems = pgTable(
     qtyBase: bigint("qty_base", { mode: "number" }).notNull(),
     qtyReturnedBase: bigint("qty_returned_base", { mode: "number" }).notNull().default(0),
     unitPricePaise: bigint("unit_price_paise", { mode: "number" }).notNull(),
+    costPricePaiseSnapshot: bigint("cost_price_paise_snapshot", { mode: "number" }).notNull().default(0),
     discountPaise: bigint("discount_paise", { mode: "number" }).notNull().default(0),
     gstRateBps: integer("gst_rate_bps").notNull().default(0),
     isMrpInclusive: boolean("is_mrp_inclusive").notNull().default(true),
@@ -605,6 +963,7 @@ export const invoiceItems = pgTable(
     check("chk_invoice_items_gst_bps", sql`gst_rate_bps BETWEEN 0 AND 10000`),
     check("chk_invoice_items_gst_split", sql`cgst_paise + sgst_paise = tax_paise`),
     check("chk_invoice_items_line_sum", sql`line_total_paise = taxable_paise + tax_paise`),
+    check("chk_invoice_items_cost_snapshot_nonneg", sql`cost_price_paise_snapshot >= 0`),
     tenantPolicy("invoice_items")
   ]
 );
@@ -814,12 +1173,17 @@ export const cashExpenses = pgTable(
     status: text("status").notNull().default("COMMITTED"),
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     voidReason: text("void_reason"),
+    voidBusinessDate: date("void_business_date", { mode: "string" }),
     clientCreatedAt: timestamp("client_created_at", { withTimezone: true }).defaultNow().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
   },
   (t) => [
     unique("uq_cash_expenses_idempotency").on(t.shopId, t.idempotencyKey),
     index("idx_cash_expenses_shop_date").on(t.shopId, t.expenseDate, t.status),
+    index("idx_cash_expenses_void_date")
+      .on(t.shopId, t.voidBusinessDate)
+      .where(sql`status = 'VOIDED' AND void_business_date IS NOT NULL`),
     check("chk_cash_expenses_category", sql`category IN ('CASH_EXPENSE', 'OWNER_DRAW')`),
     check("chk_cash_expenses_payment_mode", sql`payment_mode IN ('CASH', 'UPI')`),
     check("chk_cash_expenses_source", sql`source IN ('VOICE', 'MANUAL', 'OFFLINE_SYNC')`),
@@ -830,6 +1194,7 @@ export const cashExpenses = pgTable(
       "chk_cash_expenses_void_ts",
       sql`(status = 'VOIDED' AND voided_at IS NOT NULL) OR (status = 'COMMITTED' AND voided_at IS NULL)`
     ),
+    check("chk_cash_expenses_void_business_date", sql`status = 'VOIDED' OR void_business_date IS NULL`),
     tenantPolicy("cash_expenses")
   ]
 );
@@ -857,6 +1222,7 @@ export const dailyCashRegisters = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
   },
   (t) => [
+    unique("uq_daily_cash_registers_shop_id").on(t.shopId, t.id),
     unique("uq_daily_cash_registers_shop_date").on(t.shopId, t.businessDate),
     check("chk_daily_cash_opening_nonneg", sql`opening_float_paise >= 0`),
     check("chk_daily_cash_actual_nonneg", sql`actual_cash_paise IS NULL OR actual_cash_paise >= 0`),
@@ -867,6 +1233,46 @@ export const dailyCashRegisters = pgTable(
       sql`(status = 'CLOSED' AND expected_cash_paise IS NOT NULL AND actual_cash_paise IS NOT NULL AND closed_at IS NOT NULL) OR (status = 'OPEN' AND closed_at IS NULL)`
     ),
     tenantPolicy("daily_cash_registers")
+  ]
+);
+
+// 16b. GALLA HISTORY EVENTS (Append-Only Audit Log for Galla resets/adjustments)
+export const gallaHistoryEvents = pgTable(
+  "galla_history_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "restrict" }),
+    registerId: uuid("register_id"),
+    businessDate: date("business_date", { mode: "string" }).notNull(),
+    eventType: text("event_type").notNull(),
+    amountDeltaPaise: bigint("amount_delta_paise", { mode: "number" }).notNull(),
+    balanceAfterPaise: bigint("balance_after_paise", { mode: "number" }).notNull(),
+    note: text("note"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    foreignKey({
+      name: "fk_galla_history_register",
+      columns: [t.shopId, t.registerId],
+      foreignColumns: [dailyCashRegisters.shopId, dailyCashRegisters.id]
+    }).onDelete("restrict"),
+    index("idx_galla_history_shop_date_created").on(
+      t.shopId,
+      t.businessDate.desc(),
+      t.createdAt.desc(),
+      t.id.desc()
+    ),
+    index("idx_galla_history_register")
+      .on(t.shopId, t.registerId)
+      .where(sql`register_id IS NOT NULL`),
+    index("idx_galla_history_created_by")
+      .on(t.createdByUserId)
+      .where(sql`created_by_user_id IS NOT NULL`),
+    check("chk_galla_history_event_type_nonempty", sql`length(trim(event_type)) > 0`),
+    tenantPolicy("galla_history_events")
   ]
 );
 
@@ -1050,5 +1456,62 @@ export const reminderOutbox = pgTable(
     check("chk_reminder_attempt_nonneg", sql`attempt_count >= 0`),
     check("chk_reminder_payload_object", sql`jsonb_typeof(payload) = 'object'`),
     tenantPolicy("reminder_outbox")
+  ]
+);
+
+// 21. TRANSLATION CACHE (Cached AI / multilingual dynamic translations)
+export const translationCache = pgTable(
+  "translation_cache",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sourceHash: text("source_hash").notNull(),
+    sourceLang: text("source_lang").notNull(),
+    targetLang: text("target_lang").notNull(),
+    sourceText: text("source_text").notNull(),
+    translatedText: text("translated_text").notNull(),
+    provider: text("provider").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    unique("uq_translation_cache_hash_target").on(t.sourceHash, t.targetLang),
+    index("idx_translation_cache_created").on(t.createdAt),
+    check(
+      "chk_translation_cache_nonempty",
+      sql`length(trim(source_hash)) > 0 AND length(trim(source_lang)) > 0 AND length(trim(target_lang)) > 0 AND length(trim(provider)) > 0`
+    ),
+    pgPolicy("translation_cache_scoped_access", {
+      for: "all",
+      to: "public",
+      using: sql`${systemScopeExpr} OR NULLIF(current_setting('app.current_shop_id', true), '') IS NOT NULL`,
+      withCheck: sql`${systemScopeExpr} OR NULLIF(current_setting('app.current_shop_id', true), '') IS NOT NULL`
+    })
+  ]
+);
+
+// 22. ANALYTICS DAILY SNAPSHOTS
+export const analyticsDailySnapshots = pgTable(
+  "analytics_daily_snapshots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    businessDate: date("business_date", { mode: "string" }).notNull(),
+    totalSalesPaise: bigint("total_sales_paise", { mode: "number" }).notNull().default(0),
+    totalCogsPaise: bigint("total_cogs_paise", { mode: "number" }).notNull().default(0),
+    totalPurchasesPaise: bigint("total_purchases_paise", { mode: "number" }).notNull().default(0),
+    totalExpensesPaise: bigint("total_expenses_paise", { mode: "number" }).notNull().default(0),
+    grossProfitPaise: bigint("gross_profit_paise", { mode: "number" }).notNull().default(0),
+    netProfitPaise: bigint("net_profit_paise", { mode: "number" }).notNull().default(0),
+    txCount: integer("tx_count").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+  },
+  (t) => [
+    unique("uq_analytics_daily_snapshots_shop_date").on(t.shopId, t.businessDate),
+    check(
+      "chk_analytics_daily_nonneg_totals",
+      sql`total_sales_paise >= 0 AND total_cogs_paise >= 0 AND total_purchases_paise >= 0 AND total_expenses_paise >= 0 AND tx_count >= 0`
+    ),
+    tenantPolicy("analytics_daily_snapshots")
   ]
 );

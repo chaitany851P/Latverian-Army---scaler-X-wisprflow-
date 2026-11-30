@@ -1,4 +1,4 @@
-# VoiceKhata
+# MunimJi
 
 Voice-first multilingual bookkeeping, *khata* ledger, and inventory copilot for Indian small businesses.
 

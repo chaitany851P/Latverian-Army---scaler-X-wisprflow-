@@ -13,5 +13,5 @@ if exist ".run.pid" (
 
 powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 3000,4000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"
 
-echo [INFO] VoiceKhata servers stopped.
+echo [INFO] MunimJi servers stopped.
 exit /b 0

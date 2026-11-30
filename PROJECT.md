@@ -1,4 +1,4 @@
-# VoiceKhata — Project Context
+# MunimJi — Project Context
 
 Voice-first multilingual bookkeeping, *khata* ledger, and inventory copilot for Indian small businesses (kirana stores, dairies, produce stalls, stationery, general stores, and mini-supermarkets).
 

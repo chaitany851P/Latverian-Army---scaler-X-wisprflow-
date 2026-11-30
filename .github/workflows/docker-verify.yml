@@ -61,9 +61,9 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4000/healthz | grep -q '"status":"ok"'
           curl -fsS http://127.0.0.1:4000/api/v1/health | grep -q '"status":"ok"'
-          curl -fsS http://127.0.0.1:3000/ | grep -q 'VoiceKhata'
+          curl -fsS http://127.0.0.1:3000/ | grep -q 'M.U.N.I.M.J.I.'
           docker compose -f docker-compose.yml exec -T db psql -U voicekhata -d voicekhata -tAc "SELECT extname FROM pg_extension WHERE extname='pg_trgm';" | grep -q 'pg_trgm'
-          docker compose -f docker-compose.yml exec -T db psql -U voicekhata -d voicekhata -tAc "SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity;" | grep -qx '20'
+          docker compose -f docker-compose.yml exec -T db psql -U voicekhata -d voicekhata -tAc "SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity;" | grep -qx '32'
           sleep 3
           worker_running=$(docker inspect -f '{{.State.Running}}' "$(docker compose -f docker-compose.yml ps -q worker)")
           test "$worker_running" = "true"

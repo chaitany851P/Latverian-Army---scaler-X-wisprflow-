@@ -53,14 +53,14 @@ export function BillPreviewDialog({
           ? bill.netRemainingPaise
           : bill.currentBillPaise;
 
-    if (qrAmountPaise <= 0) {
+    if (qrAmountPaise <= 0 || !upiVpa?.trim()) {
       setQrUrl(null);
       return;
     }
 
     void generateUpiQrDataUrl({
-      vpa: upiVpa ?? "voicekhata-demo@upi",
-      payeeName: shopName ?? "VoiceKhata Store",
+      vpa: upiVpa.trim(),
+      payeeName: shopName ?? "M.U.N.I.M.J.I. Store",
       amountRupees: formatPaiseAsRupees(qrAmountPaise),
       note: bill.billNumber
     }).then((url) => {

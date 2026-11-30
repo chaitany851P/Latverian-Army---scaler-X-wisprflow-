@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { assertValidUuid, type DbHandle } from "@voicekhata/db";
+import { assertValidUuid, sessions, withSystemScope, type DbHandle } from "@voicekhata/db";
+import { eq } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
 const DEV_FALLBACK_AUTH_SECRET = "local_dev_voicekhata_hmac_secret_change_in_prod";
@@ -9,6 +10,8 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 interface AuthTokenPayload {
   v: 1;
   shopId: string;
+  userId?: string;
+  sessionId?: string;
   iat: number;
   exp: number;
 }
@@ -83,9 +86,14 @@ export function verifyPin(pin: string, storedHash: string): boolean {
   }
 }
 
+export function hashTokenSha256(rawToken: string): string {
+  return crypto.createHash("sha256").update(rawToken).digest("hex");
+}
+
 export function signAuthToken(
   shopId: string,
-  ttlSeconds = DEFAULT_TOKEN_TTL_SECONDS
+  ttlSeconds = DEFAULT_TOKEN_TTL_SECONDS,
+  extra: { userId?: string; sessionId?: string } = {}
 ): { token: string; expiresAt: string } {
   const validShopId = assertValidUuid(shopId, "shopId");
   const nowSec = Math.floor(Date.now() / 1000);
@@ -93,6 +101,8 @@ export function signAuthToken(
   const payload: AuthTokenPayload = {
     v: 1,
     shopId: validShopId,
+    ...(extra.userId ? { userId: assertValidUuid(extra.userId, "userId") } : {}),
+    ...(extra.sessionId ? { sessionId: assertValidUuid(extra.sessionId, "sessionId") } : {}),
     iat: nowSec,
     exp: expSec
   };
@@ -107,7 +117,9 @@ export function signAuthToken(
   };
 }
 
-export function verifyAuthToken(token: string): { shopId: string; exp: number } | null {
+export function verifyAuthToken(
+  token: string
+): { shopId: string; userId?: string; sessionId?: string; exp: number } | null {
   const parts = token.split(".");
   if (parts.length !== 2) {
     return null;
@@ -137,20 +149,79 @@ export function verifyAuthToken(token: string): { shopId: string; exp: number } 
     ) {
       return null;
     }
+    if (decoded.userId && !UUID_REGEX.test(decoded.userId)) {
+      return null;
+    }
+    if (decoded.sessionId && !UUID_REGEX.test(decoded.sessionId)) {
+      return null;
+    }
     if (decoded.exp <= Math.floor(Date.now() / 1000)) {
       return null;
     }
-    return { shopId: decoded.shopId, exp: decoded.exp };
+    return {
+      shopId: decoded.shopId,
+      ...(decoded.userId ? { userId: decoded.userId } : {}),
+      ...(decoded.sessionId ? { sessionId: decoded.sessionId } : {}),
+      exp: decoded.exp
+    };
   } catch {
     return null;
   }
+}
+
+export async function verifyActiveBearerToken(
+  authHeader: string | undefined,
+  dbHandle: DbHandle
+): Promise<{ shopId: string; userId?: string; sessionId?: string } | { errorCode: "UNAUTHORIZED" | "SESSION_REVOKED"; message: string }> {
+  if (!authHeader) {
+    return { errorCode: "UNAUTHORIZED", message: "Missing Authorization Bearer token" };
+  }
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  const token = match?.[1]?.trim();
+  if (!token) {
+    return { errorCode: "UNAUTHORIZED", message: "Invalid Authorization header" };
+  }
+  const verified = verifyAuthToken(token);
+  if (!verified) {
+    return { errorCode: "UNAUTHORIZED", message: "Invalid or expired authentication token" };
+  }
+  if (verified.sessionId) {
+    const activeSession = await withSystemScope(dbHandle.db, async (tx) => {
+      const [row] = await tx
+        .select({
+          id: sessions.id,
+          revokedAt: sessions.revokedAt,
+          expiresAt: sessions.expiresAt,
+          activeShopId: sessions.activeShopId
+        })
+        .from(sessions)
+        .where(eq(sessions.id, verified.sessionId!))
+        .limit(1);
+      return row ?? null;
+    });
+
+    if (
+      !activeSession ||
+      activeSession.revokedAt !== null ||
+      activeSession.expiresAt.getTime() <= Date.now() ||
+      activeSession.activeShopId !== verified.shopId
+    ) {
+      return { errorCode: "SESSION_REVOKED", message: "Session has expired or been revoked" };
+    }
+  }
+
+  return {
+    shopId: verified.shopId,
+    ...(verified.userId ? { userId: verified.userId } : {}),
+    ...(verified.sessionId ? { sessionId: verified.sessionId } : {})
+  };
 }
 
 export async function requireShopAuth(
   request: FastifyRequest,
   reply: FastifyReply,
   dbHandle: DbHandle | null
-): Promise<{ shopId: string } | null> {
+): Promise<{ shopId: string; userId?: string; sessionId?: string } | null> {
   if (dbHandle === null) {
     await reply.status(503).send({
       error: "Database is not configured",
@@ -159,33 +230,14 @@ export async function requireShopAuth(
     return null;
   }
 
-  const authHeader = request.headers.authorization;
-  if (!authHeader) {
+  const verified = await verifyActiveBearerToken(request.headers.authorization, dbHandle);
+  if ("errorCode" in verified) {
     await reply.status(401).send({
-      error: "Missing Authorization Bearer token",
-      code: "UNAUTHORIZED"
+      error: verified.message,
+      code: verified.errorCode
     });
     return null;
   }
 
-  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  const token = match?.[1]?.trim();
-  if (!token) {
-    await reply.status(401).send({
-      error: "Invalid Authorization header",
-      code: "UNAUTHORIZED"
-    });
-    return null;
-  }
-
-  const verified = verifyAuthToken(token);
-  if (!verified) {
-    await reply.status(401).send({
-      error: "Invalid or expired authentication token",
-      code: "UNAUTHORIZED"
-    });
-    return null;
-  }
-
-  return { shopId: verified.shopId };
+  return verified;
 }

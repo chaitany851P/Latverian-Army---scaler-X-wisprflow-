@@ -27,6 +27,7 @@ interface InventoryCatalogListProps {
   locale: AppLocale;
   preset: StorePreset;
   products: BootstrapProduct[];
+  isAuthenticated?: boolean;
   sandboxMrpOverrides: Record<string, number>;
   onUpdateMrp: (productId: string, canonicalName: string, nextMrpPaise: number) => Promise<void>;
 }
@@ -35,6 +36,7 @@ export function InventoryCatalogList({
   locale,
   preset,
   products,
+  isAuthenticated = true,
   sandboxMrpOverrides,
   onUpdateMrp
 }: InventoryCatalogListProps) {
@@ -46,7 +48,7 @@ export function InventoryCatalogList({
 
   const items: CatalogItemView[] = useMemo(() => {
     const base: CatalogItemView[] =
-      products.length > 0
+      products.length > 0 || isAuthenticated
         ? products.map((p) => ({
             id: p.id,
             canonicalName: p.canonicalName,
@@ -75,7 +77,7 @@ export function InventoryCatalogList({
       : base;
 
     return [...filtered].sort((a, b) => a.canonicalName.localeCompare(b.canonicalName));
-  }, [preset, products, sandboxMrpOverrides, searchText]);
+  }, [isAuthenticated, preset, products, sandboxMrpOverrides, searchText]);
 
   const startEditing = (item: CatalogItemView) => {
     setEditingId(item.id);

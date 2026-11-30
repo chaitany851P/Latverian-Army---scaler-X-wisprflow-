@@ -3,16 +3,20 @@
 import { formatPaiseAsRupees, StorePresetSchema } from "@voicekhata/shared";
 import {
   AlertTriangle,
+  BarChart3,
   BookOpen,
   CheckCircle2,
   CloudOff,
   Languages,
+  Lock,
   LogIn,
   LogOut,
+  Mail,
   MessageSquareText,
   Mic,
   Package,
   RefreshCw,
+  Settings,
   Sparkles,
   Store,
   Wallet,
@@ -20,8 +24,8 @@ import {
   WifiOff
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -29,6 +33,8 @@ import {
   DialogDescription,
   DialogTitle
 } from "../../components/ui/dialog";
+import { resendVerificationEmail } from "../../lib/api-client";
+import { getEnterpriseLabels } from "../../messages/enterprise-labels";
 import { getFeatureLabels } from "../../messages/feature-translations";
 import { SUPPORTED_LOCALES, type AppLocale } from "../../messages/translations";
 import { AuthGate } from "../auth/auth-gate";
@@ -36,23 +42,29 @@ import { OnboardingWizard } from "../onboarding/onboarding-wizard";
 import { OfflineSyncDrawer } from "../sync/offline-sync-drawer";
 import { useWorkspace } from "./workspace-provider";
 
+const PUBLIC_ROUTES = new Set(["/", "/login", "/signup", "/verify-email"]);
+
 function isRouteActive(pathname: string, href: string): boolean {
-  if (href === "/") {
-    return pathname === "/" || pathname === "/counter";
+  if (href === "/counter") {
+    return pathname === "/counter";
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
+  const router = useRouter();
   const {
+    isHydrated,
     activeShop,
+    authUser,
     locale,
     setLocale,
     sandboxPreset,
     setSandboxPreset,
     isOnline,
     bootstrapRegister,
+    bootstrapError,
     syncCounts,
     isSyncing,
     syncDrawerOpen,
@@ -68,7 +80,78 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     handleSignOut
   } = useWorkspace();
 
+  const [resendingMail, setResendingMail] = useState(false);
+  const [resentMsg, setResentMsg] = useState<string | null>(null);
+
+  // Public marketing & auth routes use their own self-contained layout
+  if (PUBLIC_ROUTES.has(pathname)) {
+    return <>{children}</>;
+  }
+
   const labels = getFeatureLabels(locale);
+  const ent = getEnterpriseLabels(locale);
+
+  // Prevent pre-hydration flash of protected route components before checking localStorage session
+  if (!isHydrated) {
+    return <div className="min-h-screen bg-[#F7F6F2]" />;
+  }
+
+  // Protected route gate for unauthenticated visitors
+  if (!activeShop) {
+    return (
+      <div className="min-h-screen bg-[#F7F6F2] text-stone-900">
+        <header className="border-b border-stone-200/90 bg-white/95">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <Link href="/" className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs">
+                <Store className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h1 className="text-xl font-extrabold tracking-tight text-stone-950">
+                  {ent.brandName}
+                </h1>
+                <p className="text-xs font-medium text-stone-500">{ent.brandTagline}</p>
+              </div>
+            </Link>
+            <div className="flex items-center gap-2">
+              <Link href="/login">
+                <Button type="button" className="min-h-[40px] px-4 text-sm">
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                  {ent.nav.login}
+                </Button>
+              </Link>
+              <Link href="/signup">
+                <Button type="button" variant="outline" className="min-h-[40px] px-4 text-sm">
+                  {ent.nav.signup}
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </header>
+        <div className="mx-auto mt-12 max-w-md px-4">
+          <div className="rounded-2xl border border-stone-200 bg-white p-7 text-center shadow-xs">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+              <Lock className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <h2 className="mt-4 text-xl font-extrabold text-stone-950">{ent.auth.protectedTitle}</h2>
+            <p className="mt-2 text-sm text-stone-600">{ent.auth.protectedBody}</p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link href="/login">
+                <Button type="button" className="min-h-[44px] px-5">
+                  {ent.nav.login}
+                </Button>
+              </Link>
+              <Link href="/signup">
+                <Button type="button" variant="outline" className="min-h-[44px] px-5">
+                  {ent.nav.signup}
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
   const totalBadgeCount = syncCounts.pendingCount + syncCounts.needsAttentionCount;
 
   const navItems: Array<{
@@ -76,46 +159,39 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     label: string;
     icon: typeof Mic;
   }> = [
-    { href: "/", label: labels.tabs.counter, icon: Mic },
-    { href: "/qa", label: labels.tabs.qa, icon: MessageSquareText },
-    { href: "/khata", label: labels.tabs.khata, icon: BookOpen },
-    { href: "/inventory", label: labels.tabs.inventory, icon: Package },
-    { href: "/galla", label: labels.tabs.galla, icon: Wallet },
-    { href: "/copilot", label: labels.tabs.copilot, icon: Sparkles }
+    { href: "/counter", label: ent.nav.counter, icon: Mic },
+    { href: "/qa", label: ent.nav.qa, icon: MessageSquareText },
+    { href: "/khata", label: ent.nav.khata, icon: BookOpen },
+    { href: "/inventory", label: ent.nav.inventory, icon: Package },
+    { href: "/galla", label: ent.nav.galla, icon: Wallet },
+    { href: "/copilot", label: ent.nav.copilot, icon: Sparkles },
+    { href: "/analysis", label: ent.nav.analysis, icon: BarChart3 },
+    { href: "/settings", label: ent.nav.settings, icon: Settings }
   ];
+
+  const handleResendVerification = async () => {
+    if (!authUser?.email) return;
+    setResendingMail(true);
+    try {
+      await resendVerificationEmail(authUser.email);
+      setResentMsg(ent.auth.resentOk);
+    } finally {
+      setResendingMail(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#F7F6F2] pb-24 text-stone-900 md:pb-12">
       <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link href="/" className="flex items-center gap-3 focus-visible:outline-none">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 shadow-xs">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 32 32"
-                fill="none"
-                className="h-6 w-6"
-                aria-hidden="true"
-              >
-                <path
-                  d="M6.5 10.5L11.5 21.5L16.5 10.5"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M20 12V20M23.5 9V23M27 13.5V18.5"
-                  stroke="#A7F3D0"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                />
-              </svg>
+          <Link href="/counter" className="flex items-center gap-3 focus-visible:outline-none">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs">
+              <Store className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-extrabold tracking-tight text-stone-950 sm:text-2xl">
-                  VoiceKhata
+                  {ent.brandName}
                 </h1>
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold tracking-wider ${
@@ -133,10 +209,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 </span>
               </div>
               <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-stone-500">
-                <Store className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                 {activeShop ? (
                   <span className="font-semibold text-stone-800">
                     {activeShop.name} · {labels.presets[activeShop.presetType]}
+                    {activeShop.slug ? ` · /${activeShop.slug}` : ""}
                   </span>
                 ) : (
                   <span>
@@ -156,7 +232,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
                   {labels.common.gallaShort}
                 </span>
-                <span className="vk-mono-num text-sm font-bold text-stone-900">
+                <span
+                  className={`vk-mono-num text-sm font-bold ${
+                    bootstrapRegister.isBelowThreshold ? "text-red-700" : "text-stone-900"
+                  }`}
+                >
                   ₹{formatPaiseAsRupees(bootstrapRegister.expectedCashPaise)}
                 </span>
               </Link>
@@ -182,9 +262,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               <select
                 aria-label="Store preset"
                 value={sandboxPreset}
-                onChange={(e) =>
-                  setSandboxPreset(StorePresetSchema.parse(e.target.value))
-                }
+                onChange={(e) => setSandboxPreset(StorePresetSchema.parse(e.target.value))}
                 className="min-h-[44px] cursor-pointer rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-900 shadow-[0_1px_0_rgba(28,25,23,0.03)] focus:border-emerald-700 focus:outline-none"
               >
                 {StorePresetSchema.options.map((p) => (
@@ -228,24 +306,23 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => void handleSignOut()}
+                onClick={() =>
+                  void handleSignOut().then(() => {
+                    router.push("/login");
+                  })
+                }
                 className="min-h-[44px] px-3.5 text-sm"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
-                {labels.auth.logout}
+                {ent.nav.logout}
               </Button>
             ) : (
-              <Button
-                type="button"
-                onClick={() => {
-                  setAuthView("login");
-                  setAuthModalOpen(true);
-                }}
-                className="min-h-[44px] px-4 text-sm"
-              >
-                <LogIn className="h-4 w-4" aria-hidden="true" />
-                {labels.auth.loginOrSetup}
-              </Button>
+              <Link href="/login">
+                <Button type="button" className="min-h-[44px] px-4 text-sm">
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                  {ent.nav.login}
+                </Button>
+              </Link>
             )}
           </div>
         </div>
@@ -254,7 +331,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         <div className="hidden border-t border-stone-200/80 bg-[#FAF9F6] md:block">
           <nav
             aria-label="Workspace Sections"
-            className="mx-auto flex max-w-7xl items-center gap-1 px-4 sm:px-6"
+            className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 sm:px-6"
           >
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -264,7 +341,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative inline-flex min-h-[46px] items-center gap-2 border-b-2 px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                  className={`relative inline-flex min-h-[46px] shrink-0 items-center gap-2 border-b-2 px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                     active
                       ? "border-emerald-700 bg-white text-stone-950"
                       : "border-transparent text-stone-600 hover:bg-stone-100/80 hover:text-stone-900"
@@ -281,6 +358,43 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </nav>
         </div>
       </header>
+
+      {authUser && !authUser.emailVerified ? (
+        <div className="mx-auto mt-3 max-w-7xl px-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-950">
+            <div className="flex items-center gap-2 font-medium">
+              <Mail className="h-4 w-4 text-amber-700" aria-hidden="true" />
+              <span>
+                <strong>{ent.auth.verifyBannerTitle}:</strong> {ent.auth.verifyBannerBody}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {resentMsg ? (
+                <span className="text-xs font-bold text-emerald-700">{resentMsg}</span>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={resendingMail}
+                  onClick={() => void handleResendVerification()}
+                >
+                  {resendingMail ? ent.auth.resending : ent.auth.resendBtn}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {bootstrapError ? (
+        <div className="mx-auto mt-3 max-w-7xl px-4 sm:px-6">
+          <div className="flex items-center gap-2.5 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+            <span>Database connectivity issue: {bootstrapError}</span>
+          </div>
+        </div>
+      ) : null}
 
       {workspaceNotice ? (
         <div className="mx-auto mt-3 max-w-7xl px-4 sm:px-6">
@@ -300,14 +414,40 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
-      <div className="mx-auto max-w-7xl">{children}</div>
+      <div className="mx-auto max-w-7xl">
+        {isHydrated && !activeShop ? (
+          <div className="mx-auto mt-10 max-w-md px-4">
+            <div className="rounded-2xl border border-stone-200 bg-white p-7 text-center shadow-xs">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+                <Lock className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <h2 className="mt-4 text-xl font-extrabold text-stone-950">{ent.auth.protectedTitle}</h2>
+              <p className="mt-2 text-sm text-stone-600">{ent.auth.protectedBody}</p>
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <Link href="/login">
+                  <Button type="button" className="min-h-[44px] px-5">
+                    {ent.nav.login}
+                  </Button>
+                </Link>
+                <Link href="/signup">
+                  <Button type="button" variant="outline" className="min-h-[44px] px-5">
+                    {ent.nav.signup}
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </div>
+        ) : (
+          children
+        )}
+      </div>
 
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile Bottom Navigation"
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur-md md:hidden"
       >
-        <div className="mx-auto grid max-w-xl grid-cols-6 gap-0.5 px-1.5 py-1.5">
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-0.5 overflow-x-auto px-1.5 py-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isRouteActive(pathname, item.href);
@@ -316,7 +456,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-semibold transition-colors ${
+                className={`flex min-h-[48px] min-w-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[10px] font-semibold transition-colors ${
                   active
                     ? "bg-emerald-50 text-emerald-800"
                     : "text-stone-600 hover:bg-stone-100"
@@ -339,15 +479,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           <DialogTitle className="sr-only">
             {authView === "login" ? labels.auth.title : labels.onboarding.title}
           </DialogTitle>
-          <DialogDescription className="sr-only">
-            {labels.auth.subtitle}
-          </DialogDescription>
+          <DialogDescription className="sr-only">{labels.auth.subtitle}</DialogDescription>
           {authView === "login" ? (
             <AuthGate
               locale={locale}
               onAuthenticated={handleAuthSuccess}
               onOpenOnboarding={() => setAuthView("onboarding")}
-              onContinueSandbox={() => setAuthModalOpen(false)}
             />
           ) : (
             <OnboardingWizard

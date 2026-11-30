@@ -5,37 +5,42 @@ import {
   rupeesToPaise,
   type CashRegisterSummary,
   type CreateExpenseRequest,
-  type ExpenseListResponse
+  type ExpenseListResponse,
+  type GallaHistoryResponse,
+  type GallaResetMode
 } from "@voicekhata/shared";
 import {
   AlertTriangle,
+  Calendar,
   CheckCircle2,
+  History,
   Lock,
   Plus,
   Receipt,
   RefreshCw,
   RotateCcw,
+  Settings,
   ShieldCheck,
   Wallet
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Button } from "../../components/ui/button";
 import {
+  adjustGalla,
   ApiError,
   createExpense,
-  fetchBootstrap,
   fetchExpenses,
+  fetchGallaHistory,
   fetchRecentInvoices,
-  reconcileEod
+  isOfflineNetworkError,
+  reconcileEod,
+  updateGallaSettings
 } from "../../lib/api-client";
-import { offlineCounterDb } from "../../lib/offline-db";
-import { enqueueNonSaleMutation, storeCacheDb } from "../../lib/store-cache-db";
+import { enqueueNonSaleMutation } from "../../lib/store-cache-db";
+import { getEnterpriseLabels } from "../../messages/enterprise-labels";
 import { getFeatureLabels } from "../../messages/feature-translations";
 import type { AppLocale } from "../../messages/translations";
-import {
-  VoidInvoiceDialog,
-  type VoidableInvoiceInfo
-} from "./void-invoice-dialog";
+import { VoidInvoiceDialog, type VoidableInvoiceInfo } from "./void-invoice-dialog";
 
 interface GallaTabProps {
   locale: AppLocale;
@@ -44,29 +49,6 @@ interface GallaTabProps {
   isAuthenticated: boolean;
   isOnline: boolean;
   onDataChanged?: () => void | Promise<void>;
-}
-
-function buildSandboxExpenseList(): ExpenseListResponse {
-  const today = new Date().toISOString().slice(0, 10);
-  return {
-    businessDate: today,
-    totalCashExpensesPaise: 0,
-    totalOwnerDrawPaise: 0,
-    expenses: []
-  };
-}
-
-function buildSandboxRegister(openingFloatPaise = 100000): CashRegisterSummary {
-  return {
-    id: "sandbox-register",
-    businessDate: new Date().toISOString().slice(0, 10),
-    openingFloatPaise,
-    expectedCashPaise: openingFloatPaise,
-    actualCashPaise: null,
-    variancePaise: null,
-    upiTotalPaise: 0,
-    status: "OPEN"
-  };
 }
 
 export function GallaTab({
@@ -78,80 +60,71 @@ export function GallaTab({
   onDataChanged
 }: GallaTabProps) {
   const labels = getFeatureLabels(locale);
-  const [register, setRegister] = useState<CashRegisterSummary | null>(
-    initialRegister ?? (!isAuthenticated ? buildSandboxRegister() : null)
-  );
-  const [expenseData, setExpenseData] = useState<ExpenseListResponse>(() =>
-    buildSandboxExpenseList()
-  );
+  const ent = getEnterpriseLabels(locale);
+
+  const [register, setRegister] = useState<CashRegisterSummary | null>(initialRegister);
+  const [historyData, setHistoryData] = useState<GallaHistoryResponse | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const selectedDateRef = useRef<string>("");
+  const [expenseData, setExpenseData] = useState<ExpenseListResponse | null>(null);
   const [recentInvoices, setRecentInvoices] = useState<VoidableInvoiceInfo[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Add Expense form
+  // Add Expense form (pure direct numeric entry, zero ++/-- steppers)
   const [category, setCategory] = useState<"CASH_EXPENSE" | "OWNER_DRAW">("CASH_EXPENSE");
   const [paymentMode, setPaymentMode] = useState<"CASH" | "UPI">("CASH");
   const [amountRupees, setAmountRupees] = useState("");
   const [description, setDescription] = useState("");
   const [isSavingExpense, setIsSavingExpense] = useState(false);
 
+  // Direct Cash Drawer Adjustment form
+  const [adjustRupees, setAdjustRupees] = useState("");
+  const [adjustReason, setAdjustReason] = useState("");
+  const [isAdjusting, setIsAdjusting] = useState(false);
+
   // EOD Reconcile form
   const [actualCashRupees, setActualCashRupees] = useState("");
-  const [eodNotes, setEodNotes] = useState("");
+  const [notes, setNotes] = useState("");
   const [isReconciling, setIsReconciling] = useState(false);
   const hasPrefilledActualCashRef = useRef(false);
 
-  // Void Invoice modal
+  // Galla Rules / Auto-Reset & Threshold Settings
+  const [resetMode, setResetMode] = useState<GallaResetMode>("ZERO");
+  const [customResetRupees, setCustomResetRupees] = useState("0");
+  const [minThresholdRupees, setMinThresholdRupees] = useState("0");
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+
   const [voidOpen, setVoidOpen] = useState(false);
 
-  useEffect(() => {
-    hasPrefilledActualCashRef.current = false;
-  }, [shopId]);
-
-  const loadGallaData = useCallback(async () => {
-    setErrorMsg(null);
-    if (!isAuthenticated || !shopId) {
-      setRegister((prev) => prev ?? buildSandboxRegister());
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const [khataCaches, syncedDrafts] = await Promise.all([
-        storeCacheDb.cachedKhataDetails.where("shopId").equals(shopId).toArray(),
-        offlineCounterDb.pendingDrafts.where("shopId").equals(shopId).toArray()
-      ]);
-
-      const invoiceMap = new Map<string, VoidableInvoiceInfo>();
-      for (const detailRow of khataCaches) {
-        for (const inv of detailRow.detail.invoices) {
-          if (inv.status !== "VOIDED") {
-            invoiceMap.set(inv.id, {
-              id: inv.id,
-              billNumber: inv.billNumber,
-              totalPaise: inv.totalPaise,
-              items: inv.items.map((it) => ({
-                id: it.id,
-                productNameSnapshot: it.productNameSnapshot,
-                unitLabelSnapshot: it.unitLabelSnapshot,
-                qtyBase: it.qtyBase,
-                qtyReturnedBase: it.qtyReturnedBase
-              }))
-            });
-          }
-        }
-      }
-
-      if (isOnline) {
-        const [expensesRes, bootstrapRes, recentRes] = await Promise.all([
-          fetchExpenses(),
-          fetchBootstrap(),
+  const loadGallaData = useCallback(
+    async (dateParam?: string) => {
+      if (!isAuthenticated || !shopId) return;
+      setIsLoading(true);
+      setErrorMsg(null);
+      try {
+        const targetQueryDate = dateParam || selectedDateRef.current || undefined;
+        const [histRes, expensesRes, recentRes] = await Promise.all([
+          fetchGallaHistory(targetQueryDate),
+          fetchExpenses(targetQueryDate),
           fetchRecentInvoices({ limit: 25 })
         ]);
-        for (const inv of recentRes.invoices) {
-          if (inv.status !== "VOIDED") {
-            invoiceMap.set(inv.id, {
+        setHistoryData(histRes);
+        setRegister(histRes.todayRegister);
+        if (!selectedDateRef.current) {
+          selectedDateRef.current = histRes.selectedDate;
+          setSelectedDate(histRes.selectedDate);
+        }
+        setExpenseData(expensesRes);
+        setResetMode(histRes.settings.resetMode);
+        setCustomResetRupees(formatPaiseAsRupees(histRes.settings.customResetPaise));
+        setMinThresholdRupees(formatPaiseAsRupees(histRes.settings.minThresholdPaise));
+
+        setRecentInvoices(
+          recentRes.invoices
+            .filter((inv) => inv.status !== "VOIDED")
+            .map((inv) => ({
               id: inv.id,
               billNumber: inv.billNumber,
               totalPaise: inv.totalPaise,
@@ -162,44 +135,23 @@ export function GallaTab({
                 qtyBase: it.qtyBase,
                 qtyReturnedBase: it.qtyReturnedBase
               }))
-            });
-          }
-        }
-        setExpenseData(expensesRes);
-        setRegister(bootstrapRes.register);
+            }))
+        );
+
         if (!hasPrefilledActualCashRef.current) {
           hasPrefilledActualCashRef.current = true;
-          if (
-            bootstrapRes.register.actualCashPaise !== undefined &&
-            bootstrapRes.register.actualCashPaise !== null
-          ) {
-            setActualCashRupees(formatPaiseAsRupees(bootstrapRes.register.actualCashPaise));
-          } else {
-            setActualCashRupees(
-              formatPaiseAsRupees(Math.max(0, bootstrapRes.register.expectedCashPaise))
-            );
-          }
+          const base =
+            histRes.todayRegister.actualCashPaise ?? histRes.todayRegister.expectedCashPaise;
+          setActualCashRupees(formatPaiseAsRupees(Math.max(0, base)));
         }
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to load Galla records from DB.");
+      } finally {
+        setIsLoading(false);
       }
-
-      for (const d of syncedDrafts) {
-        if (d.serverInvoiceId && !invoiceMap.has(d.serverInvoiceId)) {
-          invoiceMap.set(d.serverInvoiceId, {
-            id: d.serverInvoiceId,
-            ...(d.billNumber ? { billNumber: d.billNumber } : {}),
-            ...(d.subtotalPaise !== undefined ? { totalPaise: d.subtotalPaise } : {})
-          });
-        }
-      }
-      setRecentInvoices(Array.from(invoiceMap.values()));
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setErrorMsg(err.message);
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [isAuthenticated, isOnline, shopId]);
+    },
+    [isAuthenticated, shopId]
+  );
 
   useEffect(() => {
     void loadGallaData();
@@ -212,14 +164,15 @@ export function GallaTab({
 
     const parsedVal = Number(amountRupees);
     if (!Number.isFinite(parsedVal) || parsedVal <= 0) {
-      setErrorMsg("Enter an expense amount greater than ₹0.00.");
+      setErrorMsg("Enter a numeric amount greater than 0.");
       return;
     }
     const trimmedDesc = description.trim();
     if (!trimmedDesc) {
-      setErrorMsg("Enter a short description.");
+      setErrorMsg("Enter a description.");
       return;
     }
+    if (!shopId) return;
 
     const amountPaise = rupeesToPaise(parsedVal);
     const idempotencyKey =
@@ -238,480 +191,591 @@ export function GallaTab({
 
     setIsSavingExpense(true);
     try {
-      if (!isAuthenticated || !shopId) {
-        const newRow = {
-          id: `sandbox-exp-${Date.now()}`,
-          category,
-          paymentMode,
-          amountPaise,
-          description: trimmedDesc,
-          expenseDate: new Date().toISOString().slice(0, 10),
-          status: "COMMITTED" as const,
-          createdAt: new Date().toISOString()
-        };
-        setExpenseData((prev) => ({
-          ...prev,
-          totalCashExpensesPaise:
-            prev.totalCashExpensesPaise +
-            (category === "CASH_EXPENSE" && paymentMode === "CASH" ? amountPaise : 0),
-          totalOwnerDrawPaise:
-            prev.totalOwnerDrawPaise + (category === "OWNER_DRAW" ? amountPaise : 0),
-          expenses: [newRow, ...prev.expenses]
-        }));
-        if (paymentMode === "CASH") {
-          setRegister((prev) =>
-            prev
-              ? { ...prev, expectedCashPaise: prev.expectedCashPaise - amountPaise }
-              : prev
-          );
-        }
-        setAmountRupees("");
-        setDescription("");
-        setNotice(`Recorded ${trimmedDesc} (₹${formatPaiseAsRupees(amountPaise)}) in Local Sandbox.`);
-        return;
-      }
-
-      if (isOnline) {
-        try {
-          await createExpense(req);
-          setAmountRupees("");
-          setDescription("");
-          setNotice(`Saved ₹${formatPaiseAsRupees(amountPaise)} ${category === "OWNER_DRAW" ? "Owner Draw" : "Expense"}.`);
-          await loadGallaData();
-          await onDataChanged?.();
-          return;
-        } catch (err) {
-          if (
-            err instanceof ApiError &&
-            (err.status === 400 || err.status === 401 || err.status === 409 || err.status === 422)
-          ) {
-            setErrorMsg(err.message);
-            return;
-          }
-        }
-      }
-
-      await enqueueNonSaleMutation({
-        shopId,
-        idempotencyKey,
-        kind: "CREATE_EXPENSE",
-        endpoint: "/api/v1/expenses",
-        method: "POST",
-        label: `${category === "OWNER_DRAW" ? "Owner Draw" : "Expense"}: ${trimmedDesc}`,
-        payload: { ...req, source: "OFFLINE_SYNC" } as unknown as Record<string, unknown>
-      });
+      await createExpense(req);
       setAmountRupees("");
       setDescription("");
+      setNotice(`Saved ₹${formatPaiseAsRupees(amountPaise)} (${category}).`);
+      await loadGallaData();
       await onDataChanged?.();
-      setNotice(`Queued ₹${formatPaiseAsRupees(amountPaise)} expense for offline sync.`);
+    } catch (err) {
+      if (err instanceof ApiError || !isOfflineNetworkError(err)) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to save expense.");
+      } else {
+        await enqueueNonSaleMutation({
+          shopId,
+          idempotencyKey,
+          kind: "CREATE_EXPENSE",
+          endpoint: "/api/v1/expenses",
+          method: "POST",
+          label: `${category}: ₹${formatPaiseAsRupees(amountPaise)}`,
+          payload: req as unknown as Record<string, unknown>
+        });
+        setAmountRupees("");
+        setDescription("");
+        setNotice("Network offline — expense queued for sync.");
+      }
     } finally {
       setIsSavingExpense(false);
     }
   };
 
-  const liveActualCashPaise = useMemo(() => {
-    const val = Number(actualCashRupees);
-    if (!Number.isFinite(val) || val < 0) return null;
-    return rupeesToPaise(val);
-  }, [actualCashRupees]);
+  const handleAdjustGalla = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setNotice(null);
+    const val = Number(adjustRupees);
+    if (!Number.isFinite(val) || val === 0) {
+      setErrorMsg("Enter a non-zero numeric adjustment (e.g. 500 or -200).");
+      return;
+    }
+    if (adjustReason.trim().length < 2) {
+      setErrorMsg("Enter an adjustment reason.");
+      return;
+    }
+    setIsAdjusting(true);
+    try {
+      await adjustGalla({
+        amountPaise: Math.round(val * 100),
+        reason: adjustReason.trim()
+      });
+      setAdjustRupees("");
+      setAdjustReason("");
+      setNotice("Drawer float adjusted in DB.");
+      await loadGallaData();
+      await onDataChanged?.();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to adjust drawer.");
+    } finally {
+      setIsAdjusting(false);
+    }
+  };
+
+  const handleSaveSettings = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setNotice(null);
+    const customNum = Number(customResetRupees || "0");
+    const threshNum = Number(minThresholdRupees || "0");
+    if (!Number.isFinite(customNum) || customNum < 0 || !Number.isFinite(threshNum) || threshNum < 0) {
+      setErrorMsg("Custom reset and minimum threshold must be non-negative numbers.");
+      return;
+    }
+    setIsSavingSettings(true);
+    try {
+      await updateGallaSettings({
+        resetMode,
+        customResetPaise: rupeesToPaise(customNum),
+        minThresholdPaise: rupeesToPaise(threshNum)
+      });
+      setNotice("Daily Galla reset & threshold settings saved.");
+      await loadGallaData();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to save Galla settings.");
+    } finally {
+      setIsSavingSettings(false);
+    }
+  };
 
   const liveVariancePaise = useMemo(() => {
-    if (liveActualCashPaise === null || !register) return null;
-    return liveActualCashPaise - register.expectedCashPaise;
-  }, [liveActualCashPaise, register]);
+    const val = Number(actualCashRupees);
+    if (!register || !Number.isFinite(val) || actualCashRupees.trim() === "") return null;
+    return rupeesToPaise(val) - register.expectedCashPaise;
+  }, [actualCashRupees, register]);
 
   const handleReconcileEod = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg(null);
     setNotice(null);
-
-    if (liveActualCashPaise === null) {
-      setErrorMsg("Enter a valid actual cash count (₹0.00 or higher).");
+    const parsedActual = Number(actualCashRupees);
+    if (!Number.isFinite(parsedActual) || parsedActual < 0) {
+      setErrorMsg("Enter a valid non-negative cash count.");
       return;
     }
-
     setIsReconciling(true);
     try {
-      if (!isAuthenticated || !shopId) {
-        setRegister((prev) =>
-          prev
-            ? {
-                ...prev,
-                actualCashPaise: liveActualCashPaise,
-                variancePaise: liveActualCashPaise - prev.expectedCashPaise,
-                status: "CLOSED"
-              }
-            : prev
-        );
-        setNotice("Closed Sandbox Day Register.");
-        return;
-      }
-
-      if (!isOnline) {
-        setErrorMsg("Connect online to finalize End-of-Day Galla reconciliation.");
-        return;
-      }
-
-      const trimmedNotes = eodNotes.trim();
-      const updated = await reconcileEod({
-        actualCashPaise: liveActualCashPaise,
+      const closed = await reconcileEod({
         ...(register?.businessDate ? { businessDate: register.businessDate } : {}),
-        ...(trimmedNotes ? { notes: trimmedNotes.slice(0, 400) } : {})
+        actualCashPaise: rupeesToPaise(parsedActual),
+        ...(notes.trim() ? { notes: notes.trim() } : {})
       });
-      setRegister(updated);
+      setRegister(closed);
+      setNotice(`Day ${closed.businessDate} closed successfully.`);
+      await loadGallaData();
       await onDataChanged?.();
-      setNotice(
-        `Day closed (${updated.businessDate}). Variance: ₹${formatPaiseAsRupees(updated.variancePaise ?? 0)}.`
-      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to reconcile EOD drawer.");
+      setErrorMsg(err instanceof Error ? err.message : "Failed to close register.");
     } finally {
       setIsReconciling(false);
     }
   };
 
+  const viewedRegister = historyData?.selectedRegister ?? register;
+  const isZeroColdStart =
+    register &&
+    register.openingFloatPaise === 0 &&
+    register.expectedCashPaise === 0 &&
+    register.upiTotalPaise === 0 &&
+    (expenseData?.expenses.length ?? 0) === 0;
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-4">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-stone-950">
-            {labels.galla.title}
-          </h2>
-          <p className="mt-0.5 text-sm text-stone-600">{labels.galla.subtitle}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setVoidOpen(true)}
-            className="min-h-[44px] px-4 text-sm text-red-700 hover:bg-red-50"
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            {labels.galla.voidInvoiceBtn}
-          </Button>
-          {isAuthenticated ? (
+    <div className="space-y-6">
+      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="flex items-center gap-2 text-2xl font-extrabold text-stone-950">
+              <Wallet className="h-6 w-6 text-emerald-700" aria-hidden="true" />
+              {labels.galla.title}
+            </h1>
+            <p className="mt-1 text-sm text-stone-600">{labels.galla.subtitle}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={() => void loadGallaData()}
               disabled={isLoading}
-              className="min-h-[44px] px-4 text-sm"
             >
-              <RefreshCw
-                className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
+              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
               {labels.common.refresh}
             </Button>
-          ) : null}
-        </div>
-      </div>
-
-      {notice ? (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-          <span>{notice}</span>
-        </div>
-      ) : null}
-
-      {errorMsg ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{errorMsg}</span>
-        </div>
-      ) : null}
-
-      {/* Cash Drawer Summary Bar */}
-      <section className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-[0_2px_8px_rgba(28,25,23,0.04)]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/80 bg-[#FAF9F6] px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <Wallet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            <h3 className="text-sm font-bold uppercase tracking-wider text-stone-900">
-              {labels.galla.summaryTitle} {register?.businessDate ? `· ${register.businessDate}` : ""}
-            </h3>
+            <Button type="button" variant="destructive" onClick={() => setVoidOpen(true)}>
+              <RotateCcw className="h-4 w-4" />
+              {labels.galla.voidInvoiceBtn}
+            </Button>
           </div>
-          {register ? (
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-                register.status === "CLOSED"
-                  ? "bg-stone-200 text-stone-800"
-                  : "bg-emerald-100 text-emerald-900"
-              }`}
-            >
-              {register.status === "CLOSED" ? (
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {register.status === "CLOSED" ? labels.galla.statusClosed : labels.galla.statusOpen}
-            </span>
-          ) : null}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-3">
-          <div className="rounded-xl border border-stone-200 bg-[#F7F6F2] p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+        {register?.isBelowThreshold ? (
+          <div
+            role="alert"
+            className="mt-4 flex items-center gap-2.5 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-bold text-red-900"
+          >
+            <AlertTriangle className="h-5 w-5 shrink-0 text-red-700" />
+            <span>
+              {ent.gallaExtra.lowThresholdWarning}: ₹{formatPaiseAsRupees(register.expectedCashPaise)}{" "}
+              &lt; ₹{formatPaiseAsRupees(register.minThresholdPaise ?? 0)}
+            </span>
+          </div>
+        ) : null}
+
+        {isZeroColdStart ? (
+          <p className="mt-3 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs font-semibold text-stone-700">
+            {ent.gallaExtra.emptyGallaColdStart}
+          </p>
+        ) : null}
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-stone-200 bg-[#FAF9F6] p-4">
+            <p className="text-xs font-semibold uppercase text-stone-500">
               {labels.galla.openingFloat}
             </p>
-            <p className="vk-mono-num mt-1.5 text-xl font-extrabold text-stone-950">
+            <p className="vk-mono-num mt-1 text-2xl font-extrabold text-stone-950">
               ₹{formatPaiseAsRupees(register?.openingFloatPaise ?? 0)}
             </p>
           </div>
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+          <div
+            className={`rounded-xl border p-4 ${
+              register?.isBelowThreshold
+                ? "border-red-300 bg-red-50"
+                : "border-emerald-300 bg-emerald-50"
+            }`}
+          >
+            <p className="text-xs font-semibold uppercase text-emerald-900">
               {labels.galla.expectedCash}
             </p>
-            <p className="vk-mono-num mt-1.5 text-2xl font-extrabold text-emerald-950">
+            <p className="vk-mono-num mt-1 text-2xl font-extrabold text-emerald-950">
               ₹{formatPaiseAsRupees(register?.expectedCashPaise ?? 0)}
             </p>
           </div>
-          <div className="rounded-xl border border-stone-200 bg-[#F7F6F2] p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+          <div className="rounded-xl border border-stone-200 bg-[#FAF9F6] p-4">
+            <p className="text-xs font-semibold uppercase text-stone-500">
               {labels.galla.upiTotal}
             </p>
-            <p className="vk-mono-num mt-1.5 text-xl font-extrabold text-stone-950">
+            <p className="vk-mono-num mt-1 text-2xl font-extrabold text-stone-950">
               ₹{formatPaiseAsRupees(register?.upiTotalPaise ?? 0)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-stone-200 bg-[#FAF9F6] p-4">
+            <p className="text-xs font-semibold uppercase text-stone-500">
+              {register?.businessDate ?? ""}
+            </p>
+            <p className="mt-1 flex items-center gap-1.5 text-lg font-extrabold text-stone-900">
+              <Lock className="h-4 w-4 text-emerald-700" />
+              {register?.status === "CLOSED" ? labels.galla.statusClosed : labels.galla.statusOpen}
             </p>
           </div>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Add Expense / Owner Draw */}
-        <section className="space-y-4 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
-          <div className="flex items-center gap-2 border-b border-stone-100 pb-3">
-            <Receipt className="h-4 w-4 text-amber-700" aria-hidden="true" />
-            <h3 className="text-base font-bold text-stone-950">{labels.galla.addExpenseTitle}</h3>
+      {errorMsg ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      ) : null}
+
+      {notice ? (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      ) : null}
+
+      {/* Direct Cash Entry & EOD Reconcile */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <form
+          onSubmit={(e) => void handleAddExpense(e)}
+          className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+        >
+          <h2 className="text-lg font-bold text-stone-950">{labels.galla.addExpenseTitle}</h2>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setCategory("CASH_EXPENSE")}
+              className={`min-h-[44px] rounded-xl border px-3 text-sm font-semibold ${
+                category === "CASH_EXPENSE"
+                  ? "border-stone-900 bg-stone-900 text-white"
+                  : "border-stone-300 bg-white text-stone-800"
+              }`}
+            >
+              {labels.galla.shopExpenseBtn}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCategory("OWNER_DRAW")}
+              className={`min-h-[44px] rounded-xl border px-3 text-sm font-semibold ${
+                category === "OWNER_DRAW"
+                  ? "border-stone-900 bg-stone-900 text-white"
+                  : "border-stone-300 bg-white text-stone-800"
+              }`}
+            >
+              {labels.galla.ownerDrawBtn}
+            </button>
           </div>
 
-          <form onSubmit={(e) => void handleAddExpense(e)} className="space-y-4">
-            <div className="flex flex-wrap gap-2">
-              {(["CASH_EXPENSE", "OWNER_DRAW"] as const).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategory(cat)}
-                  className={`min-h-[42px] cursor-pointer rounded-xl border px-3.5 text-xs font-bold transition-all active:scale-[0.985] ${
-                    category === cat
-                      ? "border-stone-900 bg-stone-900 text-white"
-                      : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"
-                  }`}
-                >
-                  {cat === "CASH_EXPENSE" ? labels.galla.shopExpenseBtn : labels.galla.ownerDrawBtn}
-                </button>
-              ))}
-              {(["CASH", "UPI"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setPaymentMode(mode)}
-                  className={`min-h-[42px] cursor-pointer rounded-xl border px-3.5 text-xs font-bold transition-all active:scale-[0.985] ${
-                    paymentMode === mode
-                      ? "border-emerald-700 bg-emerald-700 text-white"
-                      : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"
-                  }`}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-
-            <label className="block space-y-1">
-              <span className="text-sm font-semibold text-stone-800">
-                {labels.common.amountRupees}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="text-xs font-semibold uppercase text-stone-600">
+                {ent.gallaExtra.enterAmountRupees}
               </span>
               <input
                 type="number"
-                min={0.01}
-                step="0.01"
                 required
+                min="0.01"
+                step="0.01"
+                inputMode="decimal"
                 value={amountRupees}
                 onChange={(e) => setAmountRupees(e.target.value)}
-                placeholder="150.00"
-                className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
+                placeholder="250.00"
+                className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 px-3.5 text-sm font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
               />
             </label>
-
-            <label className="block space-y-1">
-              <span className="text-sm font-semibold text-stone-800">
-                {labels.common.description}
-              </span>
-              <input
-                type="text"
-                required
-                maxLength={240}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={labels.galla.descPlaceholder}
-                className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
-              />
+            <label className="space-y-1">
+              <span className="text-xs font-semibold uppercase text-stone-600">Mode</span>
+              <select
+                value={paymentMode}
+                onChange={(e) => setPaymentMode(e.target.value as "CASH" | "UPI")}
+                className="min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold"
+              >
+                <option value="CASH">CASH</option>
+                <option value="UPI">UPI</option>
+              </select>
             </label>
-
-            <Button
-              type="submit"
-              disabled={isSavingExpense}
-              className="min-h-[48px] w-full text-base"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {isSavingExpense ? labels.common.saving : labels.galla.saveExpense}
-            </Button>
-          </form>
-        </section>
-
-        {/* Close Day / Reconcile Drawer */}
-        <section className="space-y-4 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
-          <div className="flex items-center gap-2 border-b border-stone-100 pb-3">
-            <Lock className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            <h3 className="text-base font-bold text-stone-950">{labels.galla.eodTitle}</h3>
           </div>
 
-          <form onSubmit={(e) => void handleReconcileEod(e)} className="space-y-4">
-            <label className="block space-y-1">
-              <span className="text-sm font-semibold text-stone-800">
-                {labels.galla.actualCashLabel}
-              </span>
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold uppercase text-stone-600">
+              {labels.common.description}
+            </span>
+            <input
+              type="text"
+              required
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={labels.galla.descPlaceholder}
+              className="min-h-[44px] w-full rounded-xl border border-stone-300 px-3.5 text-sm"
+            />
+          </label>
+
+          <Button type="submit" disabled={isSavingExpense} className="min-h-[44px] w-full">
+            <Plus className="h-4 w-4" />
+            {isSavingExpense ? labels.common.saving : labels.galla.saveExpense}
+          </Button>
+        </form>
+
+        <div className="space-y-5">
+          {/* Direct Cash Drawer Float Adjustment */}
+          <form
+            onSubmit={(e) => void handleAdjustGalla(e)}
+            className="space-y-3 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+          >
+            <h2 className="text-lg font-bold text-stone-950">{ent.gallaExtra.adjustDrawerTitle}</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
               <input
                 type="number"
-                min={0}
-                step="0.01"
                 required
-                value={actualCashRupees}
-                onChange={(e) => setActualCashRupees(e.target.value)}
-                placeholder="0.00"
-                className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base font-extrabold text-stone-950 focus:border-emerald-700 focus:outline-none"
+                step="0.01"
+                value={adjustRupees}
+                onChange={(e) => setAdjustRupees(e.target.value)}
+                placeholder={ent.gallaExtra.adjustDeltaPlaceholder}
+                className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 px-3.5 text-sm font-bold"
               />
-            </label>
-
-            {liveVariancePaise !== null ? (
-              <div
-                className={`vk-mono-num flex items-center justify-between rounded-xl border px-4 py-3 text-sm font-bold ${
-                  liveVariancePaise === 0
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                    : liveVariancePaise > 0
-                      ? "border-amber-300 bg-amber-50 text-amber-900"
-                      : "border-red-300 bg-red-50 text-red-900"
-                }`}
-              >
-                <span className="inline-flex items-center gap-2 font-sans">
-                  {liveVariancePaise === 0 ? (
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  {labels.galla.liveVariance} (
-                  {liveVariancePaise === 0
-                    ? labels.galla.exactMatch
-                    : liveVariancePaise > 0
-                      ? labels.galla.excess
-                      : labels.galla.shortage}
-                  )
-                </span>
-                <span>
-                  {liveVariancePaise > 0 ? "+" : ""}₹{formatPaiseAsRupees(liveVariancePaise)}
-                </span>
-              </div>
-            ) : null}
-
-            <label className="block space-y-1">
-              <span className="text-sm font-semibold text-stone-800">
-                {labels.common.closingNotesOptional}
-              </span>
               <input
                 type="text"
-                maxLength={400}
-                value={eodNotes}
-                onChange={(e) => setEodNotes(e.target.value)}
-                placeholder={labels.galla.notesPlaceholder}
-                className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
+                required
+                minLength={2}
+                value={adjustReason}
+                onChange={(e) => setAdjustReason(e.target.value)}
+                placeholder={ent.gallaExtra.adjustReasonPlaceholder}
+                className="min-h-[44px] w-full rounded-xl border border-stone-300 px-3.5 text-sm"
               />
-            </label>
-
-            <Button
-              type="submit"
-              variant="ink"
-              disabled={isReconciling}
-              className="min-h-[48px] w-full text-base"
-            >
-              <Lock className="h-4 w-4" aria-hidden="true" />
-              {isReconciling ? labels.galla.reconciling : labels.galla.closeDayBtn}
+            </div>
+            <Button type="submit" variant="outline" disabled={isAdjusting} className="min-h-[42px]">
+              {ent.gallaExtra.applyAdjustmentBtn}
             </Button>
           </form>
-        </section>
+
+          {/* EOD Close Register */}
+          <form
+            onSubmit={(e) => void handleReconcileEod(e)}
+            className="space-y-3 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+          >
+            <h2 className="text-lg font-bold text-stone-950">{labels.galla.eodTitle}</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">
+                  {labels.galla.actualCashLabel}
+                </span>
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  step="0.01"
+                  disabled={register?.status === "CLOSED"}
+                  value={actualCashRupees}
+                  onChange={(e) => setActualCashRupees(e.target.value)}
+                  className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 px-3.5 text-sm font-bold"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">
+                  {labels.common.closingNotesOptional}
+                </span>
+                <input
+                  type="text"
+                  disabled={register?.status === "CLOSED"}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={labels.galla.notesPlaceholder}
+                  className="min-h-[44px] w-full rounded-xl border border-stone-300 px-3.5 text-sm"
+                />
+              </label>
+            </div>
+            {liveVariancePaise !== null ? (
+              <p className="vk-mono-num text-xs font-semibold text-stone-700">
+                {labels.galla.liveVariance}: ₹{formatPaiseAsRupees(Math.abs(liveVariancePaise))}{" "}
+                ({liveVariancePaise === 0 ? labels.galla.exactMatch : liveVariancePaise > 0 ? labels.galla.excess : labels.galla.shortage})
+              </p>
+            ) : null}
+            <Button
+              type="submit"
+              disabled={isReconciling || register?.status === "CLOSED"}
+              className="min-h-[44px] w-full"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              {isReconciling
+                ? labels.galla.reconciling
+                : register?.status === "CLOSED"
+                  ? labels.galla.statusClosed
+                  : labels.galla.closeDayBtn}
+            </Button>
+          </form>
+        </div>
       </div>
 
-      {/* Today's Expenses List */}
-      <section className="space-y-3 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
-          <h3 className="text-base font-bold text-stone-950">
-            {labels.galla.todayExpenses} ({expenseData.expenses.length})
-          </h3>
-          <div className="vk-mono-num flex flex-wrap gap-4 text-xs font-bold text-stone-700">
-            <span>
-              {labels.galla.cashExpensesLabel}: ₹{formatPaiseAsRupees(expenseData.totalCashExpensesPaise)}
-            </span>
-            <span>
-              {labels.galla.ownerDrawsLabel}: ₹{formatPaiseAsRupees(expenseData.totalOwnerDrawPaise)}
-            </span>
-          </div>
+      {/* Galla Reset & Threshold Settings */}
+      <form
+        onSubmit={(e) => void handleSaveSettings(e)}
+        className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+      >
+        <div className="flex items-center gap-2">
+          <Settings className="h-5 w-5 text-emerald-700" />
+          <h2 className="text-lg font-bold text-stone-950">{ent.gallaExtra.settingsTitle}</h2>
         </div>
 
-        {expenseData.expenses.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-5 text-center text-sm text-stone-500">
-            {labels.galla.noExpensesMsg} {expenseData.businessDate}.
-          </p>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="space-y-1">
+            <span className="text-xs font-semibold uppercase text-stone-600">
+              {ent.gallaExtra.resetModeLabel}
+            </span>
+            <select
+              value={resetMode}
+              onChange={(e) => setResetMode(e.target.value as GallaResetMode)}
+              className="min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold"
+            >
+              <option value="ZERO">{ent.gallaExtra.resetModes.ZERO}</option>
+              <option value="CUSTOM">{ent.gallaExtra.resetModes.CUSTOM}</option>
+              <option value="CARRY_FORWARD">{ent.gallaExtra.resetModes.CARRY_FORWARD}</option>
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="text-xs font-semibold uppercase text-stone-600">
+              {ent.gallaExtra.customResetLabel}
+            </span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              disabled={resetMode !== "CUSTOM"}
+              value={customResetRupees}
+              onChange={(e) => setCustomResetRupees(e.target.value)}
+              className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 px-3 text-sm font-bold disabled:bg-stone-100"
+            />
+          </label>
+
+          <label className="space-y-1">
+            <span className="text-xs font-semibold uppercase text-stone-600">
+              {ent.gallaExtra.minThresholdLabel}
+            </span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={minThresholdRupees}
+              onChange={(e) => setMinThresholdRupees(e.target.value)}
+              className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 px-3 text-sm font-bold"
+            />
+          </label>
+        </div>
+
+        <Button type="submit" variant="outline" disabled={isSavingSettings}>
+          {ent.gallaExtra.saveSettingsBtn}
+        </Button>
+      </form>
+
+      {/* Date-Wise History & Audit Events */}
+      <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <History className="h-5 w-5 text-emerald-700" />
+            <h2 className="text-lg font-bold text-stone-950">{ent.gallaExtra.historyTitle}</h2>
+          </div>
+
+          <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-stone-700">
+            <Calendar className="h-4 w-4 text-stone-500" />
+            <span>{ent.gallaExtra.selectDateLabel}</span>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => {
+                selectedDateRef.current = e.target.value;
+                setSelectedDate(e.target.value);
+                void loadGallaData(e.target.value);
+              }}
+              className="min-h-[40px] rounded-xl border border-stone-300 px-3 text-sm font-semibold"
+            />
+          </label>
+        </div>
+
+        {viewedRegister ? (
+          <div className="grid gap-3 rounded-xl border border-stone-200 bg-[#FAF9F6] p-4 sm:grid-cols-4">
+            <div>
+              <p className="text-xs text-stone-500">{viewedRegister.businessDate}</p>
+              <p className="text-sm font-bold text-stone-900">{viewedRegister.status}</p>
+            </div>
+            <div>
+              <p className="text-xs text-stone-500">{labels.galla.openingFloat}</p>
+              <p className="vk-mono-num text-sm font-bold">
+                ₹{formatPaiseAsRupees(viewedRegister.openingFloatPaise)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-stone-500">{labels.galla.expectedCash}</p>
+              <p className="vk-mono-num text-sm font-bold">
+                ₹{formatPaiseAsRupees(viewedRegister.expectedCashPaise)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-stone-500">{labels.galla.upiTotal}</p>
+              <p className="vk-mono-num text-sm font-bold">
+                ₹{formatPaiseAsRupees(viewedRegister.upiTotalPaise)}
+              </p>
+            </div>
+          </div>
         ) : (
-          <div className="divide-y divide-stone-200 rounded-xl border border-stone-200">
-            {expenseData.expenses.map((exp) => (
-              <div
-                key={exp.id}
-                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
-              >
-                <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-stone-950">
-                      {exp.description}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        exp.category === "OWNER_DRAW"
-                          ? "bg-amber-100 text-amber-900"
-                          : "bg-stone-100 text-stone-800"
-                      }`}
-                    >
-                      {exp.category === "OWNER_DRAW"
-                        ? labels.galla.ownerDrawBtn
-                        : labels.galla.shopExpenseBtn}{" "}
-                      · {exp.paymentMode}
+          <p className="rounded-xl border border-dashed border-stone-300 px-4 py-4 text-sm text-stone-500">
+            {ent.gallaExtra.noRecordForDate}
+          </p>
+        )}
+
+        {/* Historical Daily Registers & Expenses for Selected Date */}
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="space-y-2">
+            <h3 className="flex items-center gap-1.5 text-sm font-bold text-stone-900">
+              <Receipt className="h-4 w-4 text-stone-500" />
+              {labels.galla.todayExpenses} ({selectedDate})
+            </h3>
+            {expenseData && expenseData.expenses.length > 0 ? (
+              <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+                {expenseData.expenses.map((ex) => (
+                  <div key={ex.id} className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                    <div>
+                      <p className="font-semibold text-stone-900">{ex.description}</p>
+                      <p className="text-xs text-stone-500">
+                        {ex.category} · {ex.paymentMode}
+                      </p>
+                    </div>
+                    <span className="vk-mono-num font-bold text-stone-950">
+                      ₹{formatPaiseAsRupees(ex.amountPaise)}
                     </span>
                   </div>
-                  <p className="vk-mono-num text-xs text-stone-500">
-                    {new Date(exp.createdAt).toLocaleString("en-IN")} · {exp.status}
-                  </p>
-                </div>
-                <span className="vk-mono-num text-sm font-extrabold text-red-700">
-                  -₹{formatPaiseAsRupees(exp.amountPaise)}
-                </span>
+                ))}
               </div>
-            ))}
+            ) : (
+              <p className="text-xs text-stone-500">{labels.galla.noExpensesMsg}</p>
+            )}
           </div>
-        )}
+
+          <div className="space-y-2">
+            <h3 className="text-sm font-bold text-stone-900">{ent.gallaExtra.eventLogTitle}</h3>
+            {historyData && historyData.events.length > 0 ? (
+              <div className="max-h-64 divide-y divide-stone-100 overflow-y-auto rounded-xl border border-stone-200">
+                {historyData.events.map((ev) => (
+                  <div key={ev.id} className="flex items-center justify-between px-3.5 py-2 text-xs">
+                    <div>
+                      <p className="font-bold text-stone-900">
+                        {ev.eventType} · {ev.businessDate}
+                      </p>
+                      <p className="text-stone-500">{ev.note ?? ""}</p>
+                    </div>
+                    <div className="vk-mono-num text-right font-semibold">
+                      <p>{ev.amountDeltaPaise >= 0 ? "+" : ""}₹{formatPaiseAsRupees(ev.amountDeltaPaise)}</p>
+                      <p className="text-[11px] text-stone-500">₹{formatPaiseAsRupees(ev.balanceAfterPaise)}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
       </section>
 
       <VoidInvoiceDialog
         open={voidOpen}
         onOpenChange={setVoidOpen}
+        locale={locale}
         recentInvoices={recentInvoices}
         isAuthenticated={isAuthenticated}
         isOnline={isOnline}
-        {...(shopId ? { shopId } : {})}
         onVoided={async () => {
           await loadGallaData();
           await onDataChanged?.();
-          setNotice("Invoice void/return processed.");
         }}
+        {...(shopId ? { shopId } : {})}
       />
     </div>
   );

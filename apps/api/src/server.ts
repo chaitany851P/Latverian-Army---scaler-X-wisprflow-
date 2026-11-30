@@ -1,4 +1,7 @@
+import { loadWorkspaceEnv } from "@voicekhata/db";
 import { buildApp } from "./app.js";
+
+loadWorkspaceEnv();
 
 const host = process.env["API_HOST"] ?? "0.0.0.0";
 const port = Number(process.env["API_PORT"] ?? 4000);

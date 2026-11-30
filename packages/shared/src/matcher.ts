@@ -129,15 +129,11 @@ function escapeRegExp(value: string): string {
 }
 
 function resolveCatalog(preset: StorePreset, context?: VoiceParseContext): SeedSku[] {
-  return context?.catalog && context.catalog.length > 0
-    ? context.catalog
-    : getCatalogForPreset(preset);
+  return context?.catalog !== undefined ? context.catalog : getCatalogForPreset(preset);
 }
 
 function resolveCustomers(context?: VoiceParseContext): SeedCustomer[] {
-  return context?.customers && context.customers.length > 0
-    ? context.customers
-    : STARTER_CUSTOMERS;
+  return context?.customers !== undefined ? context.customers : STARTER_CUSTOMERS;
 }
 
 function matchCustomersWithBoundaries(normalized: string, customers: SeedCustomer[]): SeedCustomer[] {

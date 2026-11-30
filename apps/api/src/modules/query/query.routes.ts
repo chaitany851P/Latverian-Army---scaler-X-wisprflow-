@@ -1,9 +1,11 @@
 import { products, shops, withShopTx, type DbHandle } from "@voicekhata/db";
 import {
   formatPaiseAsRupees,
+  LocaleCodeSchema,
   QueryAskRequestSchema,
   QueryAskResponseSchema,
   transliterateIndicToLatin,
+  type LocaleCode,
   type QueryAskResponse
 } from "@voicekhata/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -16,9 +18,11 @@ import {
   getOrOpenDailyRegister,
   sendApiError
 } from "../../lib/shop-math.js";
+import type { UnifiedAiService } from "../ai/ai-service.js";
 
 export interface QueryRoutesDeps {
   dbHandle: DbHandle | null;
+  aiService?: UnifiedAiService;
 }
 
 export async function registerQueryRoutes(app: FastifyInstance, deps: QueryRoutesDeps): Promise<void> {
@@ -526,6 +530,21 @@ export async function registerQueryRoutes(app: FastifyInstance, deps: QueryRoute
             }
           }
         );
+
+        if (deps.aiService) {
+          const langQuery = (request.query as { lang?: string }).lang ?? request.headers["accept-language"]?.slice(0, 2);
+          const parsedLang = LocaleCodeSchema.safeParse(langQuery);
+          const targetLang: LocaleCode = parsedLang.success ? parsedLang.data : "en";
+          if (targetLang !== "en") {
+            const tr = await deps.aiService.translateTexts({
+              texts: [response.title, response.summaryText],
+              targetLanguage: targetLang,
+              contextDomain: "qa_query"
+            });
+            response.title = tr.translations[0] ?? response.title;
+            response.summaryText = tr.translations[1] ?? response.summaryText;
+          }
+        }
 
         return reply.status(200).send(response);
       } catch (err) {

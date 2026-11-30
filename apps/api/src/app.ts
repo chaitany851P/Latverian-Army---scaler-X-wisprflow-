@@ -1,10 +1,14 @@
 import cors from "@fastify/cors";
+import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import swagger from "@fastify/swagger";
 import scalarApiReference from "@scalar/fastify-api-reference";
 import { createDb } from "@voicekhata/db";
 import { HealthResponseSchema } from "@voicekhata/shared";
 import Fastify from "fastify";
+import { createAiService } from "./modules/ai/ai-service.js";
+import { registerAiRoutes } from "./modules/ai/ai.routes.js";
+import { registerAnalyticsRoutes } from "./modules/analytics/analytics.routes.js";
 import { registerAuthRoutes } from "./modules/auth/auth.routes.js";
 import { registerCopilotRoutes } from "./modules/copilot/copilot.routes.js";
 import { registerExpensesRoutes } from "./modules/expenses/expenses.routes.js";
@@ -30,6 +34,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
     ? createDb(process.env["DATABASE_URL"])
     : null;
   const geminiClient = createGeminiClient();
+  const aiService = createAiService(geminiClient, dbHandle);
 
   app.addHook("onClose", async () => {
     if (dbHandle) {
@@ -41,6 +46,12 @@ export async function buildApp(options: BuildAppOptions = {}) {
     origin: options.allowedOrigin ?? process.env["APP_ORIGIN"] ?? "http://localhost:3000"
   });
 
+  await app.register(multipart, {
+    limits: {
+      fileSize: 15 * 1024 * 1024
+    }
+  });
+
   await app.register(rateLimit, {
     max: 120,
     timeWindow: "1 minute"
@@ -49,8 +60,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await app.register(swagger, {
     openapi: {
       info: {
-        title: "VoiceKhata API & Sandbox Playground",
-        description: "Interactive OpenAPI tester for VoiceKhata voice billing, catalog presets, and health endpoints.",
+        title: "MunimJi API & Sandbox Playground",
+        description: "Interactive OpenAPI tester for MunimJi voice billing, catalog presets, and health endpoints.",
         version: "0.1.0"
       }
     }
@@ -69,7 +80,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
       }
     },
     async (_request, reply) => {
-      let status: "ok" | "degraded" = "ok";
+      let status: "ok" | "degraded" = dbHandle === null && process.env["NODE_ENV"] === "production" ? "degraded" : "ok";
+      let dbStatus: "connected" | "unconfigured" | "error" = dbHandle ? "connected" : "unconfigured";
       if (dbHandle) {
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
@@ -84,16 +96,20 @@ export async function buildApp(options: BuildAppOptions = {}) {
           ]);
         } catch {
           status = "degraded";
+          dbStatus = "error";
         } finally {
           if (timer !== undefined) {
             clearTimeout(timer);
           }
         }
       }
+      const aiState = aiService.getStatus();
       const payload = HealthResponseSchema.parse({
         status,
-        service: geminiClient ? "voicekhata-api+ai" : "voicekhata-api",
-        timestamp: new Date().toISOString()
+        service: aiState.geminiConfigured ? "voicekhata-api+ai" : "voicekhata-api",
+        timestamp: new Date().toISOString(),
+        db: dbStatus,
+        aiProvider: aiState.mode
       });
       return reply.status(status === "ok" ? 200 : 503).send(payload);
     }
@@ -118,7 +134,11 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   // Voice module plugin (teammate non-voice modules register cleanly alongside this)
   await app.register(async (instance) => {
-    await registerVoiceRoutes(instance, { dbHandle, geminiClient });
+    await registerVoiceRoutes(instance, { dbHandle, geminiClient, aiService });
+  });
+
+  await app.register(async (instance) => {
+    await registerAiRoutes(instance, { aiService });
   });
 
   await app.register(async (instance) => {
@@ -150,11 +170,15 @@ export async function buildApp(options: BuildAppOptions = {}) {
   });
 
   await app.register(async (instance) => {
-    await registerCopilotRoutes(instance, { dbHandle });
+    await registerCopilotRoutes(instance, { dbHandle, aiService });
   });
 
   await app.register(async (instance) => {
-    await registerQueryRoutes(instance, { dbHandle });
+    await registerQueryRoutes(instance, { dbHandle, aiService });
+  });
+
+  await app.register(async (instance) => {
+    await registerAnalyticsRoutes(instance, { dbHandle });
   });
 
   return app;

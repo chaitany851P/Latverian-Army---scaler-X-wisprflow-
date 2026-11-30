@@ -18,6 +18,7 @@ export interface QuickTapSkuInput {
   baseMultiplier: number;
   sellPricePaise: number;
   gstPercent: number;
+  quantityBaseToAdd?: number;
 }
 
 export interface CounterActiveCartBridge {
@@ -28,8 +29,10 @@ export interface CounterActiveCartBridge {
   selectedCustomer: SeedCustomer | null;
   isListening: boolean;
   isParsing: boolean;
-  /** Safely adds/increments 1 SKU into the active cart using exact integer paise math. */
+  /** Safely adds/increments 1 SKU or custom base quantity into the active cart using exact integer paise math. */
   addQuickTapItem: (sku: QuickTapSkuInput) => void;
+  /** Adjusts an existing cart item quantity in base units or removes it when reaching 0. */
+  adjustCartItemQty?: (skuId: string, nextQtyBase: number) => void;
   /** Sends a spoken/text command through the voice parser pipeline for the active cart. */
   runVoiceText: (transcript: string) => Promise<void>;
   /** Clears or resets the active cart after confirmed API commit or offline queuing. */

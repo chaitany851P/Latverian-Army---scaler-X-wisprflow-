@@ -22,9 +22,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "VoiceKhata — Voice-First Shop Copilot",
+  title: "M.U.N.I.M.J.I. — Journal Intelligence",
   description:
-    "Multilingual voice bookkeeping, customer khata, FEFO inventory, and daily galla reconciliation for Indian retailers"
+    "M.U.N.I.M.J.I. (Multilingual Utility for Natural Interpretation and Money Management · Journal Intelligence): voice bookkeeping, customer khata, inventory, purchase & daily Galla accounting."
 };
 
 export const viewport: Viewport = {

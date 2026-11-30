@@ -1,18 +1,10 @@
 "use client";
 
+import type { AuthUserSummary, BootstrapCustomer, BootstrapProduct, CashRegisterSummary, CategoryDto, ShopOnboardingResponse, ShopSummary, StorePreset, AuthLoginResponse } from "@voicekhata/shared";
 import {
   formatPaiseAsRupees,
   getCatalogForPreset,
-  STARTER_CUSTOMERS,
-  type AuthLoginResponse,
-  type BootstrapCustomer,
-  type BootstrapProduct,
-  type CashRegisterSummary,
-  type SandboxParseResult,
-  type SeedCustomer,
-  type ShopOnboardingResponse,
-  type ShopSummary,
-  type StorePreset
+  STARTER_CUSTOMERS
 } from "@voicekhata/shared";
 import {
   createContext,
@@ -49,14 +41,12 @@ import {
 } from "../sync/sync-engine";
 
 const emptySubscribe = () => () => {};
+const LOCALE_STORAGE_KEY = "voicekhata_locale_v1";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function mapProductsToSeedSkus(
-  products: BootstrapProduct[],
-  preset: StorePreset
-): SandboxParseResult["candidateSkus"] {
+function mapProductsToSeedSkus(products: BootstrapProduct[], preset: StorePreset) {
   return products.map((p) => ({
     skuId: p.id,
     canonicalName: p.canonicalName,
@@ -71,7 +61,7 @@ function mapProductsToSeedSkus(
   }));
 }
 
-function mapCustomersToSeedCustomers(customers: BootstrapCustomer[]): SeedCustomer[] {
+function mapCustomersToSeedCustomers(customers: BootstrapCustomer[]) {
   return customers.map((c) => ({
     customerId: c.id,
     displayName: c.displayName,
@@ -85,6 +75,7 @@ export interface WorkspaceContextValue {
   isHydrated: boolean;
   session: AuthSession | null;
   activeShop: ShopSummary | null;
+  authUser: AuthUserSummary | null;
   locale: AppLocale;
   setLocale: (next: AppLocale) => void;
   sandboxPreset: StorePreset;
@@ -93,7 +84,9 @@ export interface WorkspaceContextValue {
   isOnline: boolean;
   cachedProducts: BootstrapProduct[];
   cachedCustomers: BootstrapCustomer[];
+  cachedCategories: CategoryDto[];
   bootstrapRegister: CashRegisterSummary | null;
+  bootstrapError: string | null;
   syncCounts: SyncCounts;
   isSyncing: boolean;
   syncDrawerOpen: boolean;
@@ -109,17 +102,15 @@ export interface WorkspaceContextValue {
   triggerBackgroundSync: (shopId: string) => Promise<void>;
   handleAuthSuccess: (result: AuthLoginResponse | ShopOnboardingResponse) => Promise<void>;
   handleSignOut: () => Promise<void>;
+  updateActiveShopInSession: (shop: ShopSummary) => void;
   shopContext: CounterShopContext | undefined;
   injectedCatalogContext:
     | {
-        catalog: SandboxParseResult["candidateSkus"];
-        customers: SeedCustomer[];
+        catalog: ReturnType<typeof mapProductsToSeedSkus>;
+        customers: ReturnType<typeof mapCustomersToSeedCustomers>;
       }
     | undefined;
-  handleBillCommitFromDialog: (
-    bill: GeneratedBill,
-    bridge: CounterActiveCartBridge
-  ) => Promise<void>;
+  handleBillCommitFromDialog: (bill: GeneratedBill, bridge: CounterActiveCartBridge) => Promise<void>;
   handleCommitSuccess: () => Promise<void>;
 }
 
@@ -133,13 +124,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const [session, setSession] = useState<AuthSession | null>(null);
-  const [locale, setLocale] = useState<AppLocale>("hi");
+  const [locale, setLocaleState] = useState<AppLocale>("en");
   const [sandboxPreset, setSandboxPreset] = useState<StorePreset>("kirana");
   const [isOnline, setIsOnline] = useState(true);
 
   const [cachedProducts, setCachedProducts] = useState<BootstrapProduct[]>([]);
   const [cachedCustomers, setCachedCustomers] = useState<BootstrapCustomer[]>([]);
+  const [cachedCategories, setCachedCategories] = useState<CategoryDto[]>([]);
   const [bootstrapRegister, setBootstrapRegister] = useState<CashRegisterSummary | null>(null);
+  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
+
   const [syncCounts, setSyncCounts] = useState<SyncCounts>({
     pendingCount: 0,
     needsAttentionCount: 0,
@@ -153,7 +147,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
 
   const activeShop = session?.shop ?? null;
+  const authUser = session?.user ?? null;
   const activePreset: StorePreset = activeShop?.presetType ?? sandboxPreset;
+
+  const setLocale = useCallback((next: AppLocale) => {
+    setLocaleState(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+      } catch {
+        // Ignore quota errors
+      }
+      document.cookie = `NEXT_LOCALE=${encodeURIComponent(next)}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+  }, []);
+
+  const updateActiveShopInSession = useCallback((shop: ShopSummary) => {
+    setSession((prev) => (prev ? { ...prev, shop } : prev));
+  }, []);
 
   const refreshSyncCounts = useCallback(async (shopId?: string) => {
     const counts = await getSyncCounts(shopId);
@@ -171,27 +182,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
       if (onlineNow) {
         try {
+          setBootstrapError(null);
           const bootstrap = await fetchBootstrap();
           await saveBootstrapCache(bootstrap);
           setCachedProducts(bootstrap.products);
           setCachedCustomers(bootstrap.customers);
+          setCachedCategories(bootstrap.categories ?? []);
           setBootstrapRegister(bootstrap.register);
+          updateActiveShopInSession(bootstrap.shop);
         } catch (err) {
           if (err instanceof ApiError && err.status === 401) {
             await logoutSession();
             setSession(null);
             setCachedProducts([]);
             setCachedCustomers([]);
+            setCachedCategories([]);
             setBootstrapRegister(null);
-            setWorkspaceNotice("Session expired. Sign in again to resume live sync.");
-            setAuthModalOpen(true);
+            setWorkspaceNotice("Session expired. Sign in again to continue.");
             return;
+          }
+          if (err instanceof ApiError) {
+            setBootstrapError(err.message);
           }
         }
       }
       await refreshSyncCounts(shopId);
     },
-    [refreshSyncCounts]
+    [refreshSyncCounts, updateActiveShopInSession]
   );
 
   const triggerBackgroundSync = useCallback(
@@ -218,10 +235,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const onlineNow = typeof navigator !== "undefined" ? navigator.onLine : true;
     setIsOnline(onlineNow);
 
+    try {
+      const savedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY) as AppLocale | null;
+      if (savedLocale && ["en", "hi", "gu", "mr", "pa", "ta", "te", "ml", "bn", "kn"].includes(savedLocale)) {
+        setLocaleState(savedLocale);
+      }
+    } catch {
+      // Ignore storage error
+    }
+
     const storedSession = getAuthSession();
     if (storedSession) {
       setSession(storedSession);
-      setLocale(storedSession.shop.defaultLanguage);
+      if (!window.localStorage.getItem(LOCALE_STORAGE_KEY)) {
+        setLocaleState(storedSession.shop.defaultLanguage);
+      }
       void hydrateShopCaches(storedSession.shop.id, onlineNow).then(() => {
         if (onlineNow) {
           return triggerBackgroundSync(storedSession.shop.id);
@@ -254,10 +282,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const handleAuthSuccess = useCallback(
     async (result: AuthLoginResponse | ShopOnboardingResponse) => {
+      const userObj = "user" in result ? result.user : undefined;
       const nextSession: AuthSession = {
         token: result.token,
         expiresAt: result.expiresAt,
-        shop: result.shop
+        shop: result.shop,
+        ...(userObj ? { user: userObj } : {})
       };
       setSession(nextSession);
       setLocale(result.shop.defaultLanguage);
@@ -269,7 +299,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         await triggerBackgroundSync(result.shop.id);
       }
     },
-    [hydrateShopCaches, isOnline, triggerBackgroundSync]
+    [hydrateShopCaches, isOnline, setLocale, triggerBackgroundSync]
   );
 
   const handleSignOut = useCallback(async () => {
@@ -277,9 +307,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setCachedProducts([]);
     setCachedCustomers([]);
+    setCachedCategories([]);
     setBootstrapRegister(null);
+    setBootstrapError(null);
     await refreshSyncCounts(undefined);
-    setWorkspaceNotice("Switched to Local Sandbox mode.");
+    setWorkspaceNotice("Signed out cleanly.");
     setTimeout(() => setWorkspaceNotice(null), 3500);
   }, [refreshSyncCounts]);
 
@@ -294,19 +326,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [activeShop]);
 
   const injectedCatalogContext = useMemo(() => {
-    if (activeShop && cachedProducts.length > 0) {
+    if (activeShop) {
+      // Strictly use DB-backed shop catalog (even when empty on cold start)
       return {
         catalog: mapProductsToSeedSkus(cachedProducts, activeShop.presetType),
         customers: mapCustomersToSeedCustomers(cachedCustomers)
       };
     }
-    if (!activeShop) {
-      return {
-        catalog: getCatalogForPreset(sandboxPreset),
-        customers: STARTER_CUSTOMERS
-      };
-    }
-    return undefined;
+    return {
+      catalog: getCatalogForPreset(sandboxPreset),
+      customers: STARTER_CUSTOMERS
+    };
   }, [activeShop, cachedCustomers, cachedProducts, sandboxPreset]);
 
   const handleBillCommitFromDialog = useCallback(
@@ -344,10 +374,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           );
           return;
         } catch (err) {
-          if (
-            err instanceof ApiError &&
-            (err.status === 400 || err.status === 409 || err.status === 422)
-          ) {
+          if (err instanceof ApiError) {
             setWorkspaceNotice(`Commit blocked: ${err.message}`);
             throw err;
           }
@@ -392,6 +419,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     isHydrated,
     session,
     activeShop,
+    authUser,
     locale,
     setLocale,
     sandboxPreset,
@@ -400,7 +428,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     isOnline,
     cachedProducts,
     cachedCustomers,
+    cachedCategories,
     bootstrapRegister,
+    bootstrapError,
     syncCounts,
     isSyncing,
     syncDrawerOpen,
@@ -416,6 +446,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     triggerBackgroundSync,
     handleAuthSuccess,
     handleSignOut,
+    updateActiveShopInSession,
     shopContext,
     injectedCatalogContext,
     handleBillCommitFromDialog,

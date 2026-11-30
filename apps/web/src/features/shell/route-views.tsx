@@ -128,11 +128,12 @@ export function VoiceQaRouteView() {
 }
 
 export function KhataRouteView() {
-  const { locale, activeShop, isOnline, hydrateShopCaches, refreshSyncCounts } = useWorkspace();
+  const { locale, activeShop, cachedCustomers, isOnline, hydrateShopCaches, refreshSyncCounts } = useWorkspace();
   return (
     <main className="px-4 py-6 sm:px-6">
       <KhataTab
         locale={locale}
+        initialCustomers={cachedCustomers}
         isAuthenticated={Boolean(activeShop)}
         isOnline={isOnline}
         onDataChanged={async () => {
@@ -142,27 +143,30 @@ export function KhataRouteView() {
             await refreshSyncCounts(undefined);
           }
         }}
-        {...(activeShop
-          ? {
-              shopId: activeShop.id,
-              shopName: activeShop.name,
-              ...(activeShop.upiVpa !== undefined ? { upiVpa: activeShop.upiVpa } : {})
-            }
-          : {})}
+        {...(activeShop ? { shopId: activeShop.id } : {})}
       />
     </main>
   );
 }
 
 export function InventoryRouteView() {
-  const { locale, activePreset, cachedProducts, activeShop, isOnline, hydrateShopCaches, refreshSyncCounts } =
-    useWorkspace();
+  const {
+    locale,
+    activePreset,
+    cachedProducts,
+    cachedCategories,
+    activeShop,
+    isOnline,
+    hydrateShopCaches,
+    refreshSyncCounts
+  } = useWorkspace();
   return (
     <main className="px-4 py-6 sm:px-6">
       <InventoryTab
         locale={locale}
         preset={activePreset}
         products={cachedProducts}
+        categories={cachedCategories}
         isAuthenticated={Boolean(activeShop)}
         isOnline={isOnline}
         onDataChanged={async () => {
@@ -202,11 +206,13 @@ export function GallaRouteView() {
 }
 
 export function CopilotRouteView() {
-  const { locale, activeShop, isOnline, hydrateShopCaches } = useWorkspace();
+  const { locale, activeShop, activePreset, cachedProducts, isOnline, hydrateShopCaches } = useWorkspace();
   return (
     <main className="px-4 py-6 sm:px-6">
       <CopilotTab
         locale={locale}
+        preset={activePreset}
+        products={cachedProducts}
         isAuthenticated={Boolean(activeShop)}
         isOnline={isOnline}
         onDataChanged={async () => {

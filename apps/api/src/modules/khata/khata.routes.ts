@@ -11,11 +11,13 @@ import {
   CreateCustomerRequestSchema,
   KhataCustomerDetailSchema,
   KhataListResponseSchema,
-  transliterateIndicToLatin,
-  type RiskTier
+  KhataSortOrderSchema,
+  LocaleCodeSchema,
+  transliterateIndicToLatin
 } from "@voicekhata/shared";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { normalizePhone, requireShopAuth } from "../../lib/auth.js";
 import {
   ApiHttpError,
@@ -31,11 +33,14 @@ export interface KhataRoutesDeps {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const RISK_PRIORITY: Record<RiskTier, number> = {
-  RED: 0,
-  AMBER: 1,
-  GREEN: 2
-};
+const UpdateCustomerRequestSchema = z.object({
+  displayName: z.string().min(1).max(120).optional(),
+  phone: z.string().max(20).nullable().optional(),
+  preferredLang: LocaleCodeSchema.optional(),
+  creditLimitPaise: z.number().int().nonnegative().optional(),
+  billingCycleDay: z.number().int().min(1).max(28).nullable().optional(),
+  isActive: z.boolean().optional()
+});
 
 export async function registerKhataRoutes(app: FastifyInstance, deps: KhataRoutesDeps): Promise<void> {
   app.get(
@@ -43,7 +48,7 @@ export async function registerKhataRoutes(app: FastifyInstance, deps: KhataRoute
     {
       schema: {
         tags: ["Khata"],
-        summary: "List active khata customers with live ledger balances and behavioral risk tiers"
+        summary: "List active khata customers sorted by user-selected order (high/low balance or due date)"
       }
     },
     async (request, reply) => {
@@ -52,14 +57,37 @@ export async function registerKhataRoutes(app: FastifyInstance, deps: KhataRoute
         return;
       }
 
+      const rawSort = (request.query as { sort?: string }).sort ?? "high_to_low";
+      const parsedSort = KhataSortOrderSchema.safeParse(rawSort);
+      const sortOrder = parsedSort.success ? parsedSort.data : "high_to_low";
+
       const payload = await withShopTx(deps.dbHandle.db, auth.shopId, async (tx) => {
         const businessDate = await computeShopBusinessDate(tx, auth.shopId);
         const summaryMap = await computeCustomerRiskSummaries(tx, auth.shopId, businessDate);
         const list = Array.from(summaryMap.values()).sort((a, b) => {
-          const tierDiff = RISK_PRIORITY[a.riskTier] - RISK_PRIORITY[b.riskTier];
-          if (tierDiff !== 0) return tierDiff;
-          if (b.balancePaise !== a.balancePaise) return b.balancePaise - a.balancePaise;
-          return a.displayName.localeCompare(b.displayName);
+          switch (sortOrder) {
+            case "high_to_low":
+              if (b.balancePaise !== a.balancePaise) return b.balancePaise - a.balancePaise;
+              return a.displayName.localeCompare(b.displayName);
+            case "low_to_high":
+              if (a.balancePaise !== b.balancePaise) return a.balancePaise - b.balancePaise;
+              return a.displayName.localeCompare(b.displayName);
+            case "oldest_due": {
+              const aDate = a.oldestDueDate ?? "9999-12-31";
+              const bDate = b.oldestDueDate ?? "9999-12-31";
+              if (aDate !== bDate) return aDate.localeCompare(bDate);
+              return b.balancePaise - a.balancePaise;
+            }
+            case "newest_due": {
+              const aDate = a.oldestDueDate ?? "0000-01-01";
+              const bDate = b.oldestDueDate ?? "0000-01-01";
+              if (bDate !== aDate) return bDate.localeCompare(aDate);
+              return b.balancePaise - a.balancePaise;
+            }
+            case "default":
+            default:
+              return a.displayName.localeCompare(b.displayName);
+          }
         });
         return KhataListResponseSchema.parse({ customers: list });
       });
@@ -221,6 +249,13 @@ export async function registerKhataRoutes(app: FastifyInstance, deps: KhataRoute
           await sendApiError(reply, err);
           return;
         }
+        const pgCode = extractPgErrorCode(err);
+        if (pgCode === "23505") {
+          return reply.status(409).send({
+            error: "A customer with this phone number already exists in your shop",
+            code: "CUSTOMER_PHONE_EXISTS"
+          });
+        }
         throw err;
       }
     }
@@ -378,6 +413,91 @@ export async function registerKhataRoutes(app: FastifyInstance, deps: KhataRoute
         }
         throw err;
       }
+    }
+  );
+
+  app.patch(
+    "/api/v1/khata/customers/:customerId",
+    { schema: { tags: ["Khata"], summary: "Update customer details or credit settings" } },
+    async (request, reply) => {
+      const auth = await requireShopAuth(request, reply, deps.dbHandle);
+      if (!auth || !deps.dbHandle) return;
+      const customerId = ((request.params as { customerId?: string }).customerId ?? "").trim();
+      if (!UUID_REGEX.test(customerId)) {
+        return reply.status(400).send({ error: "Invalid customerId UUID", code: "INVALID_CUSTOMER_ID" });
+      }
+      const parsed = UpdateCustomerRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid customer update", code: "VALIDATION_ERROR", issues: parsed.error.issues });
+      }
+
+      const d = parsed.data;
+      try {
+        const updated = await withShopTx(deps.dbHandle.db, auth.shopId, async (tx) => {
+          const patch: Record<string, unknown> = { updatedAt: new Date() };
+          if (d.displayName !== undefined) {
+            patch["displayName"] = d.displayName.trim();
+            patch["displayNameNormalized"] = transliterateIndicToLatin(d.displayName) || d.displayName.trim().toLowerCase();
+          }
+          if (d.phone !== undefined) patch["phone"] = d.phone ? normalizePhone(d.phone) : null;
+          if (d.preferredLang !== undefined) patch["preferredLang"] = d.preferredLang;
+          if (d.creditLimitPaise !== undefined) patch["creditLimitPaise"] = d.creditLimitPaise;
+          if (d.billingCycleDay !== undefined) patch["billingCycleDay"] = d.billingCycleDay;
+          if (d.isActive !== undefined) patch["isActive"] = d.isActive;
+
+          const [row] = await tx
+            .update(customers)
+            .set(patch)
+            .where(and(eq(customers.shopId, auth.shopId), eq(customers.id, customerId)))
+            .returning({ id: customers.id });
+          if (!row) {
+            throw new ApiHttpError(404, "CUSTOMER_NOT_FOUND", `Customer ${customerId} not found`);
+          }
+          const businessDate = await computeShopBusinessDate(tx, auth.shopId);
+          const map = await computeCustomerRiskSummaries(tx, auth.shopId, businessDate, [customerId]);
+          return map.get(customerId) ?? null;
+        });
+        return reply.status(200).send({ customer: updated });
+      } catch (err) {
+        if (err instanceof ApiHttpError) {
+          await sendApiError(reply, err);
+          return;
+        }
+        const pgCode = extractPgErrorCode(err);
+        if (pgCode === "23505") {
+          return reply.status(409).send({
+            error: "A customer with this phone number already exists in your shop",
+            code: "CUSTOMER_PHONE_EXISTS"
+          });
+        }
+        throw err;
+      }
+    }
+  );
+
+  app.delete(
+    "/api/v1/khata/customers/:customerId",
+    { schema: { tags: ["Khata"], summary: "Soft-deactivate a customer while preserving ledger history" } },
+    async (request, reply) => {
+      const auth = await requireShopAuth(request, reply, deps.dbHandle);
+      if (!auth || !deps.dbHandle) return;
+      const customerId = ((request.params as { customerId?: string }).customerId ?? "").trim();
+      if (!UUID_REGEX.test(customerId)) {
+        return reply.status(400).send({ error: "Invalid customerId UUID", code: "INVALID_CUSTOMER_ID" });
+      }
+
+      const row = await withShopTx(deps.dbHandle.db, auth.shopId, async (tx) => {
+        const [updated] = await tx
+          .update(customers)
+          .set({ isActive: false, updatedAt: new Date() })
+          .where(and(eq(customers.shopId, auth.shopId), eq(customers.id, customerId)))
+          .returning({ id: customers.id });
+        return updated ?? null;
+      });
+      if (!row) {
+        return reply.status(404).send({ error: "Customer not found", code: "CUSTOMER_NOT_FOUND" });
+      }
+      return reply.status(200).send({ ok: true, customerId: row.id, isActive: false });
     }
   );
 }

@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { CounterRouteView } from "../../features/shell/route-views";
 
-export default function CounterRedirectPage() {
-  redirect("/");
+export default function CounterPage() {
+  return <CounterRouteView />;
 }

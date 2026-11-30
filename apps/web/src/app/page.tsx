@@ -1,5 +1,5 @@
-import { CounterRouteView } from "../features/shell/route-views";
+import { LandingPage } from "../features/landing/landing-page";
 
 export default function HomePage() {
-  return <CounterRouteView />;
+  return <LandingPage />;
 }

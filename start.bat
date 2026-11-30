@@ -22,7 +22,7 @@ if not exist "node_modules" (
 )
 
 if exist ".run.pid" (
-  echo [INFO] Stopping previous VoiceKhata processes...
+  echo [INFO] Stopping previous MunimJi processes...
   call "%~dp0stop.bat"
 )
 
@@ -30,8 +30,8 @@ echo [INFO] Building shared workspace libraries (@voicekhata/shared, @voicekhata
 call npm run build:libs
 if errorlevel 1 exit /b 1
 
-echo [INFO] Starting VoiceKhata API (:4000) and Web Bench (:3000)...
-powershell -NoProfile -Command "$root = (Get-Location).Path; $api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title VoiceKhata API && npm run dev:api' -WorkingDirectory $root -PassThru -WindowStyle Minimized; $web = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title VoiceKhata Web && npm run dev:web' -WorkingDirectory $root -PassThru -WindowStyle Minimized; @($api.Id, $web.Id) | Set-Content -Path (Join-Path $root '.run.pid') -Encoding ASCII"
+echo [INFO] Starting MunimJi API (:4000) and Web Bench (:3000)...
+powershell -NoProfile -Command "$root = (Get-Location).Path; $api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title MunimJi API && npm run dev:api' -WorkingDirectory $root -PassThru -WindowStyle Minimized; $web = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title MunimJi Web && npm run dev:web' -WorkingDirectory $root -PassThru -WindowStyle Minimized; @($api.Id, $web.Id) | Set-Content -Path (Join-Path $root '.run.pid') -Encoding ASCII"
 if errorlevel 1 exit /b 1
 
 echo [INFO] Waiting for servers to become ready...
@@ -43,7 +43,7 @@ if errorlevel 1 (
 
 echo.
 echo ======================================================
-echo   VoiceKhata is running!
+echo   MunimJi is running!
 echo   Counter Test Bench : http://localhost:3000
 echo   Scalar API Docs    : http://localhost:4000/reference/
 echo   Stop servers       : stop.bat

@@ -791,6 +791,7 @@ export async function registerTransactionsRoutes(
                 priceUnitBaseQty: line.priceUnitBaseQty,
                 qtyBase: line.draftItem.quantityBase,
                 unitPricePaise: line.draftItem.unitPricePaise,
+                costPricePaiseSnapshot: line.product ? Math.max(0, Number(line.product.costPricePaise)) : 0,
                 discountPaise: 0,
                 gstRateBps: line.gstRateBps,
                 isMrpInclusive: line.isMrpInclusive,

@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import * as schema from "./schema.js";
 
 export * from "./schema.js";
+export { loadWorkspaceEnv } from "./env.js";
 export { getMigrationsFolder, runMigrations } from "./migrate.js";
 
 export type VoiceKhataDb = NodePgDatabase<typeof schema>;
@@ -14,6 +15,18 @@ export interface DbHandle {
   db: VoiceKhataDb;
 }
 
+export type UserRow = typeof schema.users.$inferSelect;
+export type UserIdentityRow = typeof schema.userIdentities.$inferSelect;
+export type ShopMembershipRow = typeof schema.shopMemberships.$inferSelect;
+export type SessionRow = typeof schema.sessions.$inferSelect;
+export type EmailVerificationTokenRow = typeof schema.emailVerificationTokens.$inferSelect;
+export type CategoryRow = typeof schema.categories.$inferSelect;
+export type ProductUnitPresetRow = typeof schema.productUnitPresets.$inferSelect;
+export type PriceHistoryRow = typeof schema.priceHistory.$inferSelect;
+export type PurchaseItemRow = typeof schema.purchaseItems.$inferSelect;
+export type GallaHistoryEventRow = typeof schema.gallaHistoryEvents.$inferSelect;
+export type TranslationCacheRow = typeof schema.translationCache.$inferSelect;
+export type AnalyticsDailySnapshotRow = typeof schema.analyticsDailySnapshots.$inferSelect;
 export type ShopRow = typeof schema.shops.$inferSelect;
 export type SupplierRow = typeof schema.suppliers.$inferSelect;
 export type ProductRow = typeof schema.products.$inferSelect;

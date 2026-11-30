@@ -39,10 +39,7 @@ export async function retrieveShopVoiceCandidates(
   rawTranscript: string,
   fallbackPreset: StorePreset
 ): Promise<{ catalog: SeedSku[]; customers: SeedCustomer[] } | null> {
-  const normalizedQuery = transliterateIndicToLatin(rawTranscript);
-  if (!normalizedQuery) {
-    return null;
-  }
+  const normalizedQuery = transliterateIndicToLatin(rawTranscript) || "";
 
   return withShopTx(dbHandle.db, shopId, async (tx) => {
     const [shopRow] = await tx

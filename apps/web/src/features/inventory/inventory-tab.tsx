@@ -1,29 +1,34 @@
 "use client";
 
 import {
+  formatBaseQty,
   formatPaiseAsRupees,
-  getCatalogForPreset,
   rupeesToPaise,
   type BootstrapProduct,
+  type CategoryDto,
   type CreatePurchaseRequest,
   type InventoryOverviewResponse,
+  type ProductHistoryResponse,
+  type PurchaseReceiptDto,
   type StorePreset
 } from "@voicekhata/shared";
 import {
   AlertTriangle,
   Archive,
-  CalendarClock,
   CheckCircle2,
   Clock,
+  Edit3,
+  History,
   Package,
   PackagePlus,
+  Plus,
+  Receipt,
   RefreshCw,
   RotateCcw,
-  ShieldAlert,
-  Sparkles,
-  TrendingDown
+  Search,
+  SlidersHorizontal
 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -32,1105 +37,1057 @@ import {
   DialogTitle
 } from "../../components/ui/dialog";
 import {
+  adjustProductStock,
   ApiError,
+  createCategory,
+  createProduct,
   createPurchase,
-  emptyLooseBin,
+  deleteProduct,
+  fetchCategories,
   fetchInventory,
-  toggleProductSeasonal,
-  updateProductMrp
+  fetchProductHistory,
+  fetchProducts,
+  fetchPurchases,
+  isOfflineNetworkError,
+  updateProduct,
+  updateProductMrp,
+  voidPurchase
 } from "../../lib/api-client";
 import { enqueueNonSaleMutation } from "../../lib/store-cache-db";
+import { getEnterpriseLabels } from "../../messages/enterprise-labels";
 import { getFeatureLabels } from "../../messages/feature-translations";
 import type { AppLocale } from "../../messages/translations";
-import { InventoryCatalogList } from "./inventory-catalog-list";
 import { VoiceStockCard } from "./voice-stock-card";
 
 interface InventoryTabProps {
   locale: AppLocale;
-  preset: StorePreset;
   shopId?: string;
+  preset: StorePreset;
   products?: BootstrapProduct[];
+  categories?: CategoryDto[];
   isAuthenticated: boolean;
   isOnline: boolean;
   onDataChanged?: () => void | Promise<void>;
 }
 
-function buildSandboxInventory(preset: StorePreset): InventoryOverviewResponse {
-  const catalog = getCatalogForPreset(preset);
-  const packed = catalog.filter((p) => p.skuType === "packed");
-  const loose = catalog.filter((p) => p.skuType === "loose");
-  const todayMs = Date.now();
-  const isoPlusDays = (days: number) =>
-    new Date(todayMs + days * 86400_000).toISOString().slice(0, 10);
-
-  return {
-    expiryAtRisk: [
-      ...(packed[0]
-        ? [
-            {
-              batchId: "sandbox-batch-1",
-              productId: packed[0].skuId,
-              canonicalName: packed[0].canonicalName,
-              batchNo: "B-204",
-              qtyRemainingBase: 8,
-              unitLabel: packed[0].unitLabel,
-              expiryDate: isoPlusDays(3),
-              daysLeft: 3,
-              severity: "CRITICAL_5D" as const
-            }
-          ]
-        : []),
-      ...(packed[1]
-        ? [
-            {
-              batchId: "sandbox-batch-2",
-              productId: packed[1].skuId,
-              canonicalName: packed[1].canonicalName,
-              batchNo: "B-189",
-              qtyRemainingBase: 4,
-              unitLabel: packed[1].unitLabel,
-              expiryDate: isoPlusDays(-1),
-              daysLeft: -1,
-              severity: "EXPIRED" as const
-            }
-          ]
-        : [])
-    ],
-    looseBins: loose.slice(0, 2).map((item, idx) => ({
-      binId: `sandbox-bin-${idx + 1}`,
-      productId: item.skuId,
-      canonicalName: item.canonicalName,
-      qtyRemainingBase: idx === 0 ? 12000 : 8000,
-      freshnessWindowDays: 14,
-      daysSinceEmptied: idx === 0 ? 17 : 5,
-      isStale: idx === 0,
-      binLastEmptiedAt: isoPlusDays(idx === 0 ? -17 : -5)
-    })),
-    lowStockReorder: catalog.slice(0, 2).map((item, idx) => ({
-      productId: item.skuId,
-      canonicalName: item.canonicalName,
-      availableQtyBase: idx === 0 ? 3 : 2000,
-      thresholdBase: idx === 0 ? 10 : 5000,
-      suggestedOrderBase: idx === 0 ? 15 : 10000,
-      mode: idx === 0 ? ("VELOCITY_14D" as const) : ("MIN_THRESHOLD_COLD_START" as const),
-      unitLabel: item.unitLabel
-    })),
-    deadStock: catalog[2]
-      ? [
-          {
-            productId: catalog[2].skuId,
-            canonicalName: catalog[2].canonicalName,
-            availableQtyBase: 10,
-            sellUnitBaseQty: catalog[2].baseMultiplier,
-            lockedCapitalPaise: catalog[2].sellPricePaise * 6,
-            isSeasonal: false,
-            seasonalSnoozedUntil: null
-          }
-        ]
-      : [],
-    totalDeadStockCapitalPaise: catalog[2] ? catalog[2].sellPricePaise * 6 : 0
-  };
-}
-
 export function InventoryTab({
   locale,
-  preset,
   shopId,
-  products = [],
+  preset,
+  products: propProducts = [],
+  categories: propCategories = [],
   isAuthenticated,
-  isOnline,
   onDataChanged
 }: InventoryTabProps) {
   const labels = getFeatureLabels(locale);
-  const [overview, setOverview] = useState<InventoryOverviewResponse>(() =>
-    buildSandboxInventory(preset)
-  );
+  const ent = getEnterpriseLabels(locale);
+
+  const [overview, setOverview] = useState<InventoryOverviewResponse | null>(null);
+  const [liveProducts, setLiveProducts] = useState<BootstrapProduct[]>(propProducts);
+  const [categories, setCategories] = useState<CategoryDto[]>(propCategories);
+  const [purchases, setPurchases] = useState<PurchaseReceiptDto[]>([]);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string>("");
+  const [activeSection, setActiveSection] = useState<"stock" | "purchases" | "alerts">("stock");
+
   const [isLoading, setIsLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Add Purchase Restock Modal state
-  const [purchaseOpen, setPurchaseOpen] = useState(false);
-  const [supplierName, setSupplierName] = useState("");
-  const [supplierInvoiceNo, setSupplierInvoiceNo] = useState("");
-  const [selectedProductId, setSelectedProductId] = useState("");
-  const [customProductName, setCustomProductName] = useState("");
-  const [qtyPurchaseUnits, setQtyPurchaseUnits] = useState("1");
-  const [costPerUnitRupees, setCostPerUnitRupees] = useState("");
-  const [mrpPerUnitRupees, setMrpPerUnitRupees] = useState("");
-  const [batchNo, setBatchNo] = useState("");
-  const [expiryDate, setExpiryDate] = useState("");
-  const [cashPaidRupees, setCashPaidRupees] = useState("0.00");
-  const [upiPaidRupees, setUpiPaidRupees] = useState("0.00");
-  const [creditRupees, setCreditRupees] = useState("0.00");
-  const [resetLooseBin, setResetLooseBin] = useState(false);
-  const [isSavingPurchase, setIsSavingPurchase] = useState(false);
-  const [purchaseKey, setPurchaseKey] = useState("");
-  const [sandboxMrpOverrides, setSandboxMrpOverrides] = useState<Record<string, number>>({});
+  // Quick add category
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [addingCategory, setAddingCategory] = useState(false);
 
-  const handleUpdateProductMrp = async (
-    productId: string,
-    canonicalName: string,
-    nextMrpPaise: number
-  ) => {
-    setErrorMsg(null);
-    setNotice(null);
+  // Add / Edit Product modal
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [editingProd, setEditingProd] = useState<BootstrapProduct | null>(null);
+  const [formName, setFormName] = useState("");
+  const [formSku, setFormSku] = useState("");
+  const [formCatId, setFormCatId] = useState("");
+  const [formSkuType, setFormSkuType] = useState<"packed" | "loose">("packed");
+  const [formBaseUnit, setFormBaseUnit] = useState<"g" | "ml" | "pcs">("pcs");
+  const [formSellUnitName, setFormSellUnitName] = useState("pcs");
+  const [formSellUnitBaseQty, setFormSellUnitBaseQty] = useState("1");
+  const [formCostRupees, setFormCostRupees] = useState("0");
+  const [formSellRupees, setFormSellRupees] = useState("10");
+  const [formOpeningQty, setFormOpeningQty] = useState("0");
+  const [formMinThreshold, setFormMinThreshold] = useState("0");
+  const [savingProduct, setSavingProduct] = useState(false);
 
-    if (!isAuthenticated || !shopId) {
-      setSandboxMrpOverrides((prev) => ({ ...prev, [productId]: nextMrpPaise }));
-      setNotice(`${canonicalName} · ${labels.inventory.mrpLabel}: ₹${formatPaiseAsRupees(nextMrpPaise)}`);
-      return;
-    }
+  // Adjust qty modal
+  const [adjustTarget, setAdjustTarget] = useState<BootstrapProduct | null>(null);
+  const [adjustDelta, setAdjustDelta] = useState("");
+  const [adjustReason, setAdjustReason] = useState("");
+  const [adjusting, setAdjusting] = useState(false);
 
-    if (isOnline) {
-      try {
-        await updateProductMrp(productId, { sellPricePaise: nextMrpPaise });
-        setSandboxMrpOverrides((prev) => ({ ...prev, [productId]: nextMrpPaise }));
-        await loadInventory();
-        await onDataChanged?.();
-        setNotice(`${canonicalName} · ${labels.inventory.mrpLabel}: ₹${formatPaiseAsRupees(nextMrpPaise)}`);
-        return;
-      } catch (err) {
-        if (err instanceof ApiError && err.status !== 503) {
-          setErrorMsg(err.message);
-          return;
-        }
-      }
-    }
+  // Delete confirm modal
+  const [deleteTarget, setDeleteTarget] = useState<BootstrapProduct | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-    const key =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `mrp-${Date.now()}`;
-    await enqueueNonSaleMutation({
-      shopId,
-      idempotencyKey: key,
-      kind: "UPDATE_MRP",
-      endpoint: `/api/v1/inventory/products/${encodeURIComponent(productId)}/mrp`,
-      method: "PATCH",
-      label: `MRP: ${canonicalName} -> ₹${formatPaiseAsRupees(nextMrpPaise)}`,
-      payload: { sellPricePaise: nextMrpPaise }
-    });
-    setSandboxMrpOverrides((prev) => ({ ...prev, [productId]: nextMrpPaise }));
-    await onDataChanged?.();
-    setNotice(`${canonicalName} · ${labels.inventory.mrpLabel}: ₹${formatPaiseAsRupees(nextMrpPaise)}`);
-  };
+  // History modal
+  const [historyData, setHistoryData] = useState<ProductHistoryResponse | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
-  const loadInventory = useCallback(async () => {
-    setErrorMsg(null);
-    if (!isAuthenticated || !shopId) {
-      setOverview(buildSandboxInventory(preset));
-      return;
-    }
+  // Inline quick MRP edit
+  const [editingMrpId, setEditingMrpId] = useState<string | null>(null);
+  const [mrpInputRupees, setMrpInputRupees] = useState("");
 
-    if (!isOnline) {
-      return;
-    }
+  // Quick Purchase intake form
+  const [purchaseProdId, setPurchaseProdId] = useState("");
+  const [purchaseSupplier, setPurchaseSupplier] = useState("Wholesale Supplier");
+  const [purchaseQty, setPurchaseQty] = useState("");
+  const [purchaseCostRupees, setPurchaseCostRupees] = useState("");
+  const [purchasePayMode, setPurchasePayMode] = useState<"CASH" | "CREDIT" | "UPI">("CASH");
+  const [savingPurchase, setSavingPurchase] = useState(false);
 
+  const loadAll = useCallback(async () => {
+    if (!isAuthenticated || !shopId) return;
     setIsLoading(true);
+    setErrorMsg(null);
     try {
-      const data = await fetchInventory();
-      setOverview(data);
+      const [invRes, prodRes, catRes, purRes] = await Promise.all([
+        fetchInventory(),
+        fetchProducts(),
+        fetchCategories(),
+        fetchPurchases()
+      ]);
+      setOverview(invRes);
+      setLiveProducts(prodRes.products);
+      setCategories(catRes.categories);
+      setPurchases(purRes.purchases);
     } catch (err) {
-      if (err instanceof ApiError) {
-        setErrorMsg(err.message);
-      }
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load inventory data.");
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated, isOnline, preset, shopId]);
+  }, [isAuthenticated, shopId]);
 
   useEffect(() => {
-    void loadInventory();
-  }, [loadInventory]);
+    void loadAll();
+  }, [loadAll]);
 
-  const openPurchaseModal = () => {
-    setErrorMsg(null);
-    const firstProd = products[0];
-    setSelectedProductId(firstProd?.id ?? "");
-    setCustomProductName("");
-    setQtyPurchaseUnits("1");
-    setCostPerUnitRupees(
-      firstProd ? formatPaiseAsRupees(firstProd.costPricePaise) : "100.00"
-    );
-    setMrpPerUnitRupees(
-      firstProd ? formatPaiseAsRupees(firstProd.sellPricePaise) : ""
-    );
-    setBatchNo("");
-    setExpiryDate("");
-    setCashPaidRupees("0.00");
-    setUpiPaidRupees("0.00");
-    setCreditRupees("0.00");
-    setResetLooseBin(false);
-    setPurchaseKey(
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `po-${Date.now()}`
-    );
-    setPurchaseOpen(true);
-  };
-
-  const handleEmptyBin = async (productId: string, canonicalName: string) => {
-    setErrorMsg(null);
-    setNotice(null);
-
-    if (!isAuthenticated || !shopId) {
-      setOverview((prev) => ({
-        ...prev,
-        looseBins: prev.looseBins.map((bin) =>
-          bin.productId === productId
-            ? {
-                ...bin,
-                isStale: false,
-                daysSinceEmptied: 0,
-                binLastEmptiedAt: new Date().toISOString().slice(0, 10)
-              }
-            : bin
-        )
-      }));
-      setNotice(`Rotated loose bin for ${canonicalName} in Local Sandbox.`);
-      return;
+  useEffect(() => {
+    if (propProducts.length > 0 && liveProducts.length === 0) {
+      setLiveProducts(propProducts);
     }
+  }, [liveProducts.length, propProducts]);
 
-    const key =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `bin-${Date.now()}`;
-
-    if (isOnline) {
-      try {
-        await emptyLooseBin(productId, key);
-        await loadInventory();
-        await onDataChanged?.();
-        setNotice(`Marked ${canonicalName} bin emptied & sanitized.`);
-        return;
-      } catch (err) {
-        if (err instanceof ApiError) {
-          setErrorMsg(err.message);
-          return;
-        }
-      }
-    }
-
-    await enqueueNonSaleMutation({
-      shopId,
-      idempotencyKey: key,
-      kind: "LOOSE_BIN_EMPTY",
-      endpoint: `/api/v1/inventory/loose-bins/${encodeURIComponent(productId)}/empty`,
-      method: "POST",
-      label: `Rotate Loose Bin: ${canonicalName}`,
-      payload: {}
-    });
-    await onDataChanged?.();
-    setNotice(`Queued loose bin rotation for ${canonicalName}.`);
-  };
-
-  const handleToggleSeasonal = async (
-    productId: string,
-    canonicalName: string,
-    currentlySeasonal: boolean
-  ) => {
-    setErrorMsg(null);
-    setNotice(null);
-    const nextSeasonal = !currentlySeasonal;
-    const snoozeDays = nextSeasonal ? 30 : undefined;
-
-    if (!isAuthenticated || !shopId) {
-      setOverview((prev) => ({
-        ...prev,
-        deadStock: prev.deadStock.map((d) =>
-          d.productId === productId
-            ? {
-                ...d,
-                isSeasonal: nextSeasonal,
-                seasonalSnoozedUntil: nextSeasonal
-                  ? new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10)
-                  : null
-              }
-            : d
-        )
-      }));
-      setNotice(
-        nextSeasonal
-          ? `Snoozed ${canonicalName} as Seasonal (30d) in Sandbox.`
-          : `Removed Seasonal flag on ${canonicalName}.`
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return liveProducts.filter((p) => {
+      if (categoryFilter && p.categoryId !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        p.canonicalName.toLowerCase().includes(q) ||
+        (p.skuCode?.toLowerCase().includes(q) ?? false) ||
+        p.aliases.some((a) => a.toLowerCase().includes(q))
       );
-      return;
-    }
-
-    if (isOnline) {
-      try {
-        await toggleProductSeasonal(productId, {
-          isSeasonal: nextSeasonal,
-          ...(snoozeDays !== undefined ? { snoozeDays } : {})
-        });
-        await loadInventory();
-        await onDataChanged?.();
-        setNotice(
-          nextSeasonal
-            ? `Marked ${canonicalName} as Seasonal (30-day snooze).`
-            : `Removed Seasonal snooze from ${canonicalName}.`
-        );
-        return;
-      } catch (err) {
-        if (err instanceof ApiError) {
-          setErrorMsg(err.message);
-          return;
-        }
-      }
-    }
-
-    const key =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `seas-${Date.now()}`;
-    await enqueueNonSaleMutation({
-      shopId,
-      idempotencyKey: key,
-      kind: "TOGGLE_SEASONAL",
-      endpoint: `/api/v1/inventory/products/${encodeURIComponent(productId)}/seasonal`,
-      method: "PATCH",
-      label: `Seasonal Toggle: ${canonicalName}`,
-      payload: {
-        isSeasonal: nextSeasonal,
-        ...(snoozeDays !== undefined ? { snoozeDays } : {})
-      }
     });
-    await onDataChanged?.();
-    setNotice(`Queued seasonal toggle for ${canonicalName}.`);
+  }, [categoryFilter, liveProducts, searchQuery]);
+
+  const openAddProductModal = () => {
+    setEditingProd(null);
+    setFormName("");
+    setFormSku("");
+    setFormCatId("");
+    setFormSkuType("packed");
+    setFormBaseUnit("pcs");
+    setFormSellUnitName("pcs");
+    setFormSellUnitBaseQty("1");
+    setFormCostRupees("0");
+    setFormSellRupees("");
+    setFormOpeningQty("0");
+    setFormMinThreshold("5");
+    setProductModalOpen(true);
   };
 
-  const persistPurchaseRequest = async (
-    req: CreatePurchaseRequest,
-    summaryLabel: string
-  ): Promise<boolean> => {
-    setErrorMsg(null);
-    setNotice(null);
-
-    if (!isAuthenticated || !shopId) {
-      setOverview((prev) => ({
-        ...prev,
-        looseBins: prev.looseBins.map((bin) => {
-          const added = req.items.find(
-            (it) => it.productId === bin.productId || it.skuCode === bin.productId
-          );
-          if (!added) return bin;
-          const prod = products.find((p) => p.id === bin.productId);
-          const baseAdd = prod
-            ? added.qtyPurchaseUnits * Math.max(1, prod.conversionFactorBase)
-            : added.qtyPurchaseUnits >= 100
-              ? added.qtyPurchaseUnits
-              : added.qtyPurchaseUnits * 1000;
-          return { ...bin, qtyRemainingBase: bin.qtyRemainingBase + Math.round(baseAdd) };
-        }),
-        lowStockReorder: prev.lowStockReorder.filter(
-          (row) =>
-            !req.items.some((it) => it.productId === row.productId || it.skuCode === row.productId)
-        )
-      }));
-      setNotice(`Restocked in Sandbox: ${summaryLabel}.`);
-      return true;
-    }
-
-    if (isOnline) {
-      try {
-        await createPurchase(req);
-        await loadInventory();
-        await onDataChanged?.();
-        setNotice(`Restocked: ${summaryLabel}.`);
-        return true;
-      } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.status === 400 || err.status === 401 || err.status === 409 || err.status === 422)
-        ) {
-          setErrorMsg(err.message);
-          return false;
-        }
-      }
-    }
-
-    await enqueueNonSaleMutation({
-      shopId,
-      idempotencyKey: req.idempotencyKey,
-      kind: "CREATE_PURCHASE",
-      endpoint: "/api/v1/inventory/purchase",
-      method: "POST",
-      label: `Purchase: ${summaryLabel}`,
-      payload: { ...req, source: "OFFLINE_SYNC" } as unknown as Record<string, unknown>
-    });
-    await onDataChanged?.();
-    setNotice(`Queued for offline sync: ${summaryLabel}.`);
-    return true;
+  const openEditProductModal = (p: BootstrapProduct) => {
+    setEditingProd(p);
+    setFormName(p.canonicalName);
+    setFormSku(p.skuCode ?? "");
+    setFormCatId(p.categoryId ?? "");
+    setFormSkuType(p.skuType);
+    setFormBaseUnit(p.baseUnit);
+    setFormSellUnitName(p.sellUnitName);
+    setFormSellUnitBaseQty(String(p.sellUnitBaseQty));
+    setFormCostRupees(formatPaiseAsRupees(p.costPricePaise));
+    setFormSellRupees(formatPaiseAsRupees(p.sellPricePaise));
+    setFormOpeningQty(String(p.availableQtyBase));
+    setFormMinThreshold(String(p.minThresholdBase));
+    setProductModalOpen(true);
   };
 
-  const handleSubmitPurchase = async (e: FormEvent<HTMLFormElement>) => {
+  const handleSaveProduct = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg(null);
     setNotice(null);
 
-    const qty = Number(qtyPurchaseUnits);
-    const cost = Number(costPerUnitRupees);
-    const mrp = mrpPerUnitRupees.trim() ? Number(mrpPerUnitRupees) : undefined;
-    const cashVal = Number(cashPaidRupees);
-    const upiVal = Number(upiPaidRupees);
-    const creditVal = Number(creditRupees);
+    const sellNum = Number(formSellRupees);
+    const costNum = Number(formCostRupees || "0");
+    const sellBaseQty = Math.max(1, Math.round(Number(formSellUnitBaseQty || "1")));
+    const openingQty = Math.max(0, Math.round(Number(formOpeningQty || "0")));
+    const minThresh = Math.max(0, Math.round(Number(formMinThreshold || "0")));
 
-    if (!Number.isFinite(qty) || qty <= 0) {
-      setErrorMsg("Purchase quantity must be greater than 0.");
-      return;
-    }
-    if (!Number.isFinite(cost) || cost < 0) {
-      setErrorMsg("Cost per unit must be ₹0.00 or higher.");
-      return;
-    }
-    if (mrp !== undefined && (!Number.isFinite(mrp) || mrp < 0)) {
-      setErrorMsg("MRP per unit must be ₹0.00 or higher.");
-      return;
-    }
-    if (
-      !Number.isFinite(cashVal) ||
-      cashVal < 0 ||
-      !Number.isFinite(upiVal) ||
-      upiVal < 0 ||
-      !Number.isFinite(creditVal) ||
-      creditVal < 0
-    ) {
-      setErrorMsg("Payment split amounts must be ₹0.00 or higher.");
+    if (!formName.trim() || !Number.isFinite(sellNum) || sellNum <= 0) {
+      setErrorMsg("Enter a valid product name and selling price > ₹0.");
       return;
     }
 
-    const chosenProd = products.find((p) => p.id === selectedProductId);
-    const trimmedCustom = customProductName.trim();
-    if (!chosenProd && !trimmedCustom) {
-      setErrorMsg("Select a product or enter a product name.");
-      return;
-    }
-
-    const trimmedBatch = batchNo.trim();
-    const trimmedExpiry = expiryDate.trim();
-    const trimmedSupplier = supplierName.trim();
-    const trimmedInvNo = supplierInvoiceNo.trim();
-
-    const itemPayload: CreatePurchaseRequest["items"][number] = {
-      ...(chosenProd ? { productId: chosenProd.id } : { productName: trimmedCustom }),
-      qtyPurchaseUnits: qty,
-      costPerUnitPaise: rupeesToPaise(cost),
-      resetLooseBin,
-      ...(mrp !== undefined ? { mrpPerUnitPaise: rupeesToPaise(mrp) } : {}),
-      ...(trimmedBatch ? { batchNo: trimmedBatch } : {}),
-      ...(trimmedExpiry && /^\d{4}-\d{2}-\d{2}$/.test(trimmedExpiry)
-        ? { expiryDate: trimmedExpiry }
-        : {})
-    };
-
-    const req: CreatePurchaseRequest = {
-      idempotencyKey: purchaseKey,
-      cashPaidPaise: rupeesToPaise(cashVal),
-      upiPaidPaise: rupeesToPaise(upiVal),
-      creditPaise: rupeesToPaise(creditVal),
-      source: "MANUAL",
-      items: [itemPayload],
-      ...(trimmedSupplier ? { supplierName: trimmedSupplier } : {}),
-      ...(trimmedInvNo ? { supplierInvoiceNo: trimmedInvNo } : {})
-    };
-
-    setIsSavingPurchase(true);
+    setSavingProduct(true);
     try {
-      const ok = await persistPurchaseRequest(
-        req,
-        `${chosenProd?.canonicalName ?? trimmedCustom} (${qty} units)`
-      );
-      if (ok) {
-        setPurchaseOpen(false);
+      if (editingProd) {
+        await updateProduct(editingProd.id, {
+          canonicalName: formName.trim(),
+          skuCode: formSku.trim() || null,
+          categoryId: formCatId || null,
+          skuType: formSkuType,
+          baseUnit: formBaseUnit,
+          sellUnitName: formSellUnitName.trim() || formBaseUnit,
+          sellUnitBaseQty: sellBaseQty,
+          sellPricePaise: rupeesToPaise(sellNum),
+          costPricePaise: Number.isFinite(costNum) && costNum >= 0 ? rupeesToPaise(costNum) : 0,
+          minThresholdBase: minThresh
+        });
+        setNotice(`Updated ${formName.trim()}.`);
+      } else {
+        await createProduct({
+          canonicalName: formName.trim(),
+          ...(formSku.trim() ? { skuCode: formSku.trim() } : {}),
+          ...(formCatId ? { categoryId: formCatId } : {}),
+          skuType: formSkuType,
+          baseUnit: formBaseUnit,
+          sellUnitName: formSellUnitName.trim() || formBaseUnit,
+          sellUnitBaseQty: sellBaseQty,
+          conversionFactorBase: sellBaseQty,
+          sellPricePaise: rupeesToPaise(sellNum),
+          costPricePaise: Number.isFinite(costNum) && costNum >= 0 ? rupeesToPaise(costNum) : 0,
+          openingQtyBase: openingQty,
+          minThresholdBase: minThresh,
+          aliases: [formName.trim()],
+          gstRateBps: 0,
+          isMrpInclusive: true,
+          isFrequent: true,
+          isSeasonal: false
+        });
+        setNotice(`Added ${formName.trim()} to inventory.`);
+      }
+      setProductModalOpen(false);
+      await loadAll();
+      await onDataChanged?.();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to save product.");
+    } finally {
+      setSavingProduct(false);
+    }
+  };
+
+  const handleCreateCategory = async () => {
+    if (!newCategoryName.trim()) return;
+    setAddingCategory(true);
+    try {
+      const res = await createCategory({ name: newCategoryName.trim() });
+      setCategories((prev) => [...prev, res.category].sort((a, b) => a.name.localeCompare(b.name)));
+      setFormCatId(res.category.id);
+      setNewCategoryName("");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to create category.");
+    } finally {
+      setAddingCategory(false);
+    }
+  };
+
+  const handleAdjustStock = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!adjustTarget) return;
+    const delta = Math.round(Number(adjustDelta));
+    if (!Number.isFinite(delta) || delta === 0) {
+      setErrorMsg("Enter a non-zero quantity change.");
+      return;
+    }
+    if (adjustReason.trim().length < 2) {
+      setErrorMsg("Enter a reason for stock adjustment.");
+      return;
+    }
+    setAdjusting(true);
+    setErrorMsg(null);
+    try {
+      await adjustProductStock(adjustTarget.id, {
+        qtyDeltaBase: delta,
+        reason: adjustReason.trim()
+      });
+      setNotice(`Adjusted stock for ${adjustTarget.canonicalName}.`);
+      setAdjustTarget(null);
+      setAdjustDelta("");
+      setAdjustReason("");
+      await loadAll();
+      await onDataChanged?.();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Adjustment failed.");
+    } finally {
+      setAdjusting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setErrorMsg(null);
+    try {
+      await deleteProduct(deleteTarget.id);
+      setNotice(`Deactivated ${deleteTarget.canonicalName}. Historical transactions preserved.`);
+      setDeleteTarget(null);
+      await loadAll();
+      await onDataChanged?.();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to deactivate product.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleOpenHistory = async (p: BootstrapProduct) => {
+    setErrorMsg(null);
+    try {
+      const res = await fetchProductHistory(p.id);
+      setHistoryData(res);
+      setHistoryOpen(true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load product history.");
+    }
+  };
+
+  const handleSaveQuickMrp = async (prodId: string) => {
+    const val = Number(mrpInputRupees);
+    if (!Number.isFinite(val) || val <= 0) return;
+    try {
+      await updateProductMrp(prodId, { sellPricePaise: rupeesToPaise(val) });
+      setEditingMrpId(null);
+      setNotice("MRP updated and recorded in price history.");
+      await loadAll();
+      await onDataChanged?.();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "MRP update failed.");
+    }
+  };
+
+  const handleManualPurchase = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!purchaseProdId || !shopId) return;
+    const qtyNum = Number(purchaseQty);
+    const costNum = Number(purchaseCostRupees);
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0 || !Number.isFinite(costNum) || costNum < 0) {
+      setErrorMsg("Enter valid purchase quantity and unit cost.");
+      return;
+    }
+    const costPaise = rupeesToPaise(costNum);
+    const totalPaise = Math.round(qtyNum * costPaise);
+    const body: CreatePurchaseRequest = {
+      idempotencyKey:
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `pur-${Date.now()}`,
+      supplierName: purchaseSupplier.trim() || "Wholesale Supplier",
+      source: "MANUAL",
+      cashPaidPaise: purchasePayMode === "CASH" ? totalPaise : 0,
+      upiPaidPaise: purchasePayMode === "UPI" ? totalPaise : 0,
+      creditPaise: purchasePayMode === "CREDIT" ? totalPaise : 0,
+      items: [
+        {
+          productId: purchaseProdId,
+          qtyPurchaseUnits: qtyNum,
+          costPerUnitPaise: costPaise,
+          resetLooseBin: false
+        }
+      ]
+    };
+
+    setSavingPurchase(true);
+    setErrorMsg(null);
+    try {
+      await createPurchase(body);
+      setPurchaseQty("");
+      setPurchaseCostRupees("");
+      setNotice("Purchase recorded and inventory updated.");
+      await loadAll();
+      await onDataChanged?.();
+    } catch (err) {
+      if (err instanceof ApiError || !isOfflineNetworkError(err)) {
+        setErrorMsg(err instanceof Error ? err.message : "Purchase failed.");
+      } else {
+        await enqueueNonSaleMutation({
+          shopId,
+          idempotencyKey: body.idempotencyKey,
+          kind: "CREATE_PURCHASE",
+          endpoint: "/api/v1/inventory/purchase",
+          method: "POST",
+          label: `Purchase ₹${formatPaiseAsRupees(totalPaise)}`,
+          payload: body as unknown as Record<string, unknown>
+        });
+        setNotice("Offline — purchase queued.");
       }
     } finally {
-      setIsSavingPurchase(false);
+      setSavingPurchase(false);
     }
   };
 
-  const handleVoicePurchaseConfirm = async (req: CreatePurchaseRequest, summaryLabel: string) => {
-    await persistPurchaseRequest(req, summaryLabel);
+  const handleVoidPurchase = async (purchaseId: string) => {
+    const reason = window.prompt(ent.stockExtra.voidReasonPrompt, "Cancelled duplicate receipt");
+    if (!reason || reason.trim().length < 2) return;
+    setErrorMsg(null);
+    try {
+      await voidPurchase(purchaseId, reason.trim());
+      setNotice("Purchase voided and stock reversed.");
+      await loadAll();
+      await onDataChanged?.();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to void purchase.");
+    }
   };
 
-  const renderExpiryBadge = (
-    severity: "EXPIRED" | "CRITICAL_5D" | "WATCH",
-    daysLeft: number
-  ) => {
-    if (severity === "EXPIRED") {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-900">
-          <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-          {labels.inventory.expiredBadge} ({daysLeft}{labels.common.daysShort})
-        </span>
-      );
+  const handleVoicePurchase = async (req: CreatePurchaseRequest, summaryLabel: string) => {
+    if (!shopId) return;
+    try {
+      await createPurchase(req);
+      setNotice(summaryLabel);
+      await loadAll();
+      await onDataChanged?.();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Voice purchase failed.");
     }
-    if (severity === "CRITICAL_5D") {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
-          <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-          {labels.inventory.criticalBadge} ({daysLeft}{labels.common.daysShort} {labels.inventory.leftSuffix})
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-800">
-        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-        {labels.inventory.watchBadge} ({daysLeft}{labels.common.daysShort} {labels.inventory.leftSuffix})
-      </span>
-    );
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-4">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-stone-950">
-            {labels.inventory.title}
-          </h2>
-          <p className="mt-0.5 text-sm text-stone-600">{labels.inventory.subtitle}</p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {isAuthenticated ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void loadInventory()}
-              disabled={isLoading}
-              className="min-h-[44px] px-4 text-sm"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
+    <div className="space-y-6">
+      {/* Header + Sub-Navigation Tabs */}
+      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="flex items-center gap-2 text-2xl font-extrabold text-stone-950">
+              <Package className="h-6 w-6 text-emerald-700" aria-hidden="true" />
+              {labels.inventory.title}
+            </h1>
+            <p className="mt-1 text-sm text-stone-600">{labels.inventory.subtitle}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" onClick={() => void loadAll()} disabled={isLoading}>
+              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
               {labels.common.refresh}
             </Button>
-          ) : null}
-          <Button
+            <Button type="button" onClick={openAddProductModal}>
+              <Plus className="h-4 w-4" />
+              {ent.stockExtra.addItemBtn}
+            </Button>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-stone-100 pt-4">
+          <button
             type="button"
-            onClick={openPurchaseModal}
-            className="min-h-[44px] px-4 text-sm"
+            onClick={() => setActiveSection("stock")}
+            className={`min-h-[40px] rounded-xl border px-4 text-xs font-bold ${
+              activeSection === "stock"
+                ? "border-stone-900 bg-stone-900 text-white"
+                : "border-stone-300 bg-white text-stone-800"
+            }`}
           >
-            <PackagePlus className="h-4 w-4" aria-hidden="true" />
-            {labels.inventory.addPurchase}
-          </Button>
+            <Package className="mr-1.5 inline h-3.5 w-3.5" />
+            {ent.stockExtra.addItemBtn.replace("+ ", "")} ({liveProducts.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection("purchases")}
+            className={`min-h-[40px] rounded-xl border px-4 text-xs font-bold ${
+              activeSection === "purchases"
+                ? "border-stone-900 bg-stone-900 text-white"
+                : "border-stone-300 bg-white text-stone-800"
+            }`}
+          >
+            <Receipt className="mr-1.5 inline h-3.5 w-3.5" />
+            {ent.stockExtra.purchasesTabTitle} ({purchases.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection("alerts")}
+            className={`min-h-[40px] rounded-xl border px-4 text-xs font-bold ${
+              activeSection === "alerts"
+                ? "border-stone-900 bg-stone-900 text-white"
+                : "border-stone-300 bg-white text-stone-800"
+            }`}
+          >
+            <Clock className="mr-1.5 inline h-3.5 w-3.5" />
+            {labels.inventory.expiryTitle} ({(overview?.expiryAtRisk.length ?? 0) + (overview?.lowStockReorder.length ?? 0)})
+          </button>
         </div>
-      </div>
+      </section>
 
-      {/* 4-Metric Shelf Health Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-            {labels.inventory.expiryWatchKpi}
-          </p>
-          <p className="vk-mono-num mt-1 text-2xl font-extrabold text-amber-700">
-            {overview.expiryAtRisk.length}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-            {labels.inventory.looseBinsKpi}
-          </p>
-          <p className="vk-mono-num mt-1 text-2xl font-extrabold text-emerald-700">
-            {overview.looseBins.length}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-            {labels.inventory.reorderKpi}
-          </p>
-          <p className="vk-mono-num mt-1 text-2xl font-extrabold text-stone-950">
-            {overview.lowStockReorder.length}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-            {labels.inventory.totalLockedCapital}
-          </p>
-          <p className="vk-mono-num mt-1 text-2xl font-extrabold text-stone-950">
-            ₹{formatPaiseAsRupees(overview.totalDeadStockCapitalPaise)}
-          </p>
-        </div>
-      </div>
-
-      {notice ? (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-          <span>{notice}</span>
+      {errorMsg ? (
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{errorMsg}</span>
         </div>
       ) : null}
 
-      {errorMsg ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{errorMsg}</span>
+      {notice ? (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{notice}</span>
         </div>
       ) : null}
 
       <VoiceStockCard
         locale={locale}
         preset={preset}
-        products={products}
+        products={liveProducts}
         isAuthenticated={isAuthenticated}
-        onConfirmPurchase={handleVoicePurchaseConfirm}
+        onConfirmPurchase={handleVoicePurchase}
       />
 
-      <InventoryCatalogList
-        locale={locale}
-        preset={preset}
-        products={products}
-        sandboxMrpOverrides={sandboxMrpOverrides}
-        onUpdateMrp={handleUpdateProductMrp}
-      />
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* 1. Near-Expiry FEFO Batches */}
-        <section className="space-y-3 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
-          <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-3">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 text-amber-700" aria-hidden="true" />
-              <h3 className="text-base font-bold text-stone-950">
-                {labels.inventory.expiryTitle} ({overview.expiryAtRisk.length})
-              </h3>
+      {activeSection === "stock" ? (
+        <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="flex items-center gap-2 rounded-xl border border-stone-300 px-3 py-2 sm:col-span-2">
+              <Search className="h-4 w-4 text-stone-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={labels.inventory.catalogSearchPlaceholder}
+                className="w-full bg-transparent text-sm focus:outline-none"
+              />
             </div>
-          </div>
 
-          {overview.expiryAtRisk.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
-              {labels.inventory.noExpiryMsg}
-            </p>
-          ) : (
-            <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
-              {overview.expiryAtRisk.map((batch) => (
-                <div
-                  key={batch.batchId}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-stone-950">
-                        {batch.canonicalName}
-                      </span>
-                      {renderExpiryBadge(batch.severity, batch.daysLeft)}
-                    </div>
-                    <p className="vk-mono-num text-xs text-stone-500">
-                      {batch.batchNo ? `${batch.batchNo} · ` : ""}
-                      {batch.expiryDate} · {batch.qtyRemainingBase} {batch.unitLabel}
-                    </p>
-                  </div>
-                </div>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="min-h-[42px] rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold"
+            >
+              <option value="">All {ent.stockExtra.categoryLabel}</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
               ))}
-            </div>
-          )}
-        </section>
-
-        {/* 2. Loose Bins Freshness */}
-        <section className="space-y-3 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
-          <div className="flex items-center gap-2 border-b border-stone-100 pb-3">
-            <Package className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            <h3 className="text-base font-bold text-stone-950">
-              {labels.inventory.looseBinsTitle} ({overview.looseBins.length})
-            </h3>
+            </select>
           </div>
 
-          {overview.looseBins.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
-              {labels.inventory.noBinsMsg}
-            </p>
+          {filteredProducts.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
+              {ent.stockExtra.emptyStockHint}
+            </div>
           ) : (
             <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
-              {overview.looseBins.map((bin) => {
-                const freshnessPct = Math.min(
-                  100,
-                  Math.round(
-                    (bin.daysSinceEmptied / Math.max(1, bin.freshnessWindowDays)) * 100
-                  )
-                );
+              {filteredProducts.map((p) => {
+                const lowStock = p.minThresholdBase > 0 && p.availableQtyBase <= p.minThresholdBase;
                 return (
-                  <div
-                    key={bin.binId}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                  >
-                    <div className="min-w-0 flex-1 space-y-1.5">
+                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-stone-950">
-                          {bin.canonicalName}
-                        </span>
-                        {bin.isStale ? (
-                          <span className="vk-mono-num inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-900">
-                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                            {labels.inventory.staleBadge} ({bin.daysSinceEmptied}{labels.common.daysShort}/{bin.freshnessWindowDays}{labels.common.daysShort})
+                        <p className="text-base font-bold text-stone-950">{p.canonicalName}</p>
+                        {p.categoryName ? (
+                          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
+                            {p.categoryName}
+                          </span>
+                        ) : null}
+                        {lowStock ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                            Low Stock
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="vk-mono-num mt-1 text-xs text-stone-600">
+                        Stock:{" "}
+                        <strong className="text-stone-900">
+                          {formatBaseQty(p.availableQtyBase, p.baseUnit, p.sellUnitName, p.sellUnitBaseQty)}
+                        </strong>{" "}
+                        · Cost: ₹{formatPaiseAsRupees(p.costPricePaise)} · MRP:{" "}
+                        {editingMrpId === p.id ? (
+                          <span className="inline-flex items-center gap-1">
+                            <input
+                              type="number"
+                              min="0.01"
+                              step="0.01"
+                              value={mrpInputRupees}
+                              onChange={(e) => setMrpInputRupees(e.target.value)}
+                              className="w-20 rounded border border-emerald-500 px-1.5 py-0.5 text-xs font-bold"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void handleSaveQuickMrp(p.id)}
+                              className="rounded bg-emerald-700 px-2 py-0.5 text-[11px] font-bold text-white"
+                            >
+                              {labels.inventory.saveMrpBtn}
+                            </button>
                           </span>
                         ) : (
-                          <span className="vk-mono-num inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
-                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                            {labels.inventory.freshBadge} ({bin.daysSinceEmptied}{labels.common.daysShort}/{bin.freshnessWindowDays}{labels.common.daysShort})
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMrpId(p.id);
+                              setMrpInputRupees(formatPaiseAsRupees(p.sellPricePaise));
+                            }}
+                            className="font-bold text-emerald-800 underline decoration-dotted"
+                          >
+                            ₹{formatPaiseAsRupees(p.sellPricePaise)}/{p.sellUnitName}
+                          </button>
                         )}
-                      </div>
-                      <div className="flex max-w-xs items-center gap-2">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200">
-                          <div
-                            style={{ width: `${freshnessPct}%` }}
-                            className={`h-full rounded-full ${
-                              bin.isStale ? "bg-red-600" : "bg-emerald-600"
-                            }`}
-                          />
-                        </div>
-                        <span className="vk-mono-num text-[11px] text-stone-500">
-                          {bin.qtyRemainingBase}
-                        </span>
-                      </div>
+                      </p>
                     </div>
 
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void handleEmptyBin(bin.productId, bin.canonicalName)}
-                      className="min-h-[40px] px-3 text-xs"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                      {labels.inventory.markBinEmptied}
-                    </Button>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button type="button" size="sm" variant="outline" onClick={() => openEditProductModal(p)}>
+                        <Edit3 className="h-3.5 w-3.5" />
+                        {ent.stockExtra.editItemBtn}
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => setAdjustTarget(p)}>
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        {ent.stockExtra.adjustStockBtn}
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => void handleOpenHistory(p)}>
+                        <History className="h-3.5 w-3.5" />
+                        {ent.stockExtra.historyBtn}
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => setDeleteTarget(p)}>
+                        <Archive className="h-3.5 w-3.5 text-red-700" />
+                      </Button>
+                    </div>
                   </div>
                 );
               })}
             </div>
           )}
         </section>
-
-        {/* 3. Low Stock & Reorder */}
-        <section className="space-y-3 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
-          <div className="flex items-center gap-2 border-b border-stone-100 pb-3">
-            <TrendingDown className="h-4 w-4 text-amber-700" aria-hidden="true" />
-            <h3 className="text-base font-bold text-stone-950">
-              {labels.inventory.lowStockTitle} ({overview.lowStockReorder.length})
-            </h3>
-          </div>
-
-          {overview.lowStockReorder.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
-              {labels.inventory.noLowStockMsg}
-            </p>
-          ) : (
-            <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
-              {overview.lowStockReorder.map((row) => (
-                <div
-                  key={row.productId}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-stone-950">
-                        {row.canonicalName}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                          row.mode === "VELOCITY_14D"
-                            ? "bg-emerald-100 text-emerald-900"
-                            : "bg-stone-100 text-stone-700"
-                        }`}
-                      >
-                        {row.mode === "VELOCITY_14D"
-                          ? labels.inventory.velocityBadge
-                          : labels.inventory.coldStartBadge}
-                      </span>
-                    </div>
-                    <p className="vk-mono-num text-xs text-stone-500">
-                      {labels.inventory.availableLabel}: {row.availableQtyBase} ·{" "}
-                      {labels.inventory.thresholdLabel}: {row.thresholdBase}
-                    </p>
-                  </div>
-
-                  <span className="vk-mono-num rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-900">
-                    {labels.inventory.orderPrefix}{row.suggestedOrderBase} {row.unitLabel}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* 4. Dead Stock Capital Lockup */}
-        <section className="space-y-3 rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
-            <div className="flex items-center gap-2">
-              <Archive className="h-4 w-4 text-stone-700" aria-hidden="true" />
-              <h3 className="text-base font-bold text-stone-950">
-                {labels.inventory.deadStockTitle} ({overview.deadStock.length})
-              </h3>
-            </div>
-            <span className="vk-mono-num rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900">
-              ₹{formatPaiseAsRupees(overview.totalDeadStockCapitalPaise)} {labels.inventory.lockedSuffix}
-            </span>
-          </div>
-
-          {overview.deadStock.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
-              {labels.inventory.noDeadStockMsg}
-            </p>
-          ) : (
-            <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
-              {overview.deadStock.map((item) => (
-                <div
-                  key={item.productId}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-stone-950">
-                        {item.canonicalName}
-                      </span>
-                      {item.isSeasonal ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                          <Sparkles className="h-3 w-3" aria-hidden="true" />
-                          {labels.inventory.seasonalLabel}
-                          {item.seasonalSnoozedUntil
-                            ? ` (${item.seasonalSnoozedUntil.slice(0, 10)})`
-                            : ""}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="vk-mono-num text-xs text-stone-500">
-                      {item.availableQtyBase} · ₹{formatPaiseAsRupees(item.lockedCapitalPaise)}
-                    </p>
-                  </div>
-
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={item.isSeasonal ? "secondary" : "outline"}
-                    onClick={() =>
-                      void handleToggleSeasonal(
-                        item.productId,
-                        item.canonicalName,
-                        item.isSeasonal
-                      )
-                    }
-                    className="min-h-[40px] px-3 text-xs"
-                  >
-                    {item.isSeasonal
-                      ? labels.inventory.unsnoozeLabel
-                      : `${labels.inventory.seasonalLabel} ${labels.inventory.snooze30dSuffix}`}
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* Add Purchase Restock (Bori / Peti) Modal */}
-      <Dialog open={purchaseOpen} onOpenChange={setPurchaseOpen}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-          <DialogTitle className="text-xl font-extrabold text-stone-950">
-            {labels.inventory.addPurchase}
-          </DialogTitle>
-          <DialogDescription className="mt-1 text-sm text-stone-600">
-            Log bulk bori/peti stock arrival with FEFO batch expiry and supplier payment split.
-          </DialogDescription>
-
-          <form onSubmit={(e) => void handleSubmitPurchase(e)} className="mt-4 space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-stone-800">Supplier Name</span>
-                <input
-                  type="text"
-                  maxLength={120}
-                  value={supplierName}
-                  onChange={(e) => setSupplierName(e.target.value)}
-                  placeholder="e.g. Patel Wholesale"
-                  className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-stone-800">Supplier Bill No.</span>
-                <input
-                  type="text"
-                  maxLength={64}
-                  value={supplierInvoiceNo}
-                  onChange={(e) => setSupplierInvoiceNo(e.target.value)}
-                  placeholder="INV-1042"
-                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
-                />
-              </label>
-            </div>
-
-            {products.length > 0 ? (
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-stone-800">Select Product</span>
-                <select
-                  value={selectedProductId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    setSelectedProductId(id);
-                    const found = products.find((p) => p.id === id);
-                    if (found) {
-                      const unitsPerPurchase =
-                        Math.max(1, found.conversionFactorBase) / Math.max(1, found.sellUnitBaseQty);
-                      setCostPerUnitRupees(
-                        formatPaiseAsRupees(Math.round(found.costPricePaise * unitsPerPurchase))
-                      );
-                      setMrpPerUnitRupees(
-                        formatPaiseAsRupees(Math.round(found.sellPricePaise * unitsPerPurchase))
-                      );
-                    }
-                  }}
-                  className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-950 focus:border-emerald-700 focus:outline-none"
-                >
-                  <option value="">-- Or type new item name below --</option>
-                  {products.map((p) => {
-                    const ratio =
-                      Math.round(
-                        (Math.max(1, p.conversionFactorBase) / Math.max(1, p.sellUnitBaseQty)) * 100
-                      ) / 100;
-                    return (
-                      <option key={p.id} value={p.id}>
-                        {p.canonicalName} ({p.purchaseUnitName ?? p.sellUnitName} = {ratio} {p.sellUnitName})
-                      </option>
-                    );
-                  })}
-                </select>
-              </label>
-            ) : null}
-
-            {!selectedProductId ? (
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-stone-800">Product Name</span>
-                <input
-                  type="text"
-                  required={!selectedProductId}
-                  value={customProductName}
-                  onChange={(e) => setCustomProductName(e.target.value)}
-                  placeholder="e.g. Toor Dal (30kg Bori)"
-                  className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
-                />
-              </label>
-            ) : null}
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-stone-800">Qty (Units)</span>
-                <input
-                  type="number"
-                  min={0.01}
-                  step="0.01"
-                  required
-                  value={qtyPurchaseUnits}
-                  onChange={(e) => setQtyPurchaseUnits(e.target.value)}
-                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-stone-800">Cost / Unit (₹)</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  required
-                  value={costPerUnitRupees}
-                  onChange={(e) => setCostPerUnitRupees(e.target.value)}
-                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-stone-800">MRP / Unit (₹)</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={mrpPerUnitRupees}
-                  onChange={(e) => setMrpPerUnitRupees(e.target.value)}
-                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-stone-800">Batch No. (Optional)</span>
-                <input
-                  type="text"
-                  maxLength={64}
-                  value={batchNo}
-                  onChange={(e) => setBatchNo(e.target.value)}
-                  placeholder="B-302"
-                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-sm font-semibold text-stone-800">Expiry Date (Optional)</span>
-                <input
-                  type="date"
-                  value={expiryDate}
-                  onChange={(e) => setExpiryDate(e.target.value)}
-                  className="vk-mono-num min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-stone-700">Cash Paid (₹)</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={cashPaidRupees}
-                  onChange={(e) => setCashPaidRupees(e.target.value)}
-                  className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-stone-700">UPI Paid (₹)</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={upiPaidRupees}
-                  onChange={(e) => setUpiPaidRupees(e.target.value)}
-                  className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-stone-700">Supplier Credit (₹)</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={creditRupees}
-                  onChange={(e) => setCreditRupees(e.target.value)}
-                  className="vk-mono-num min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold text-stone-950"
-                />
-              </label>
-            </div>
-
-            <label className="flex min-h-[46px] cursor-pointer items-center gap-3 rounded-xl border border-stone-200 bg-[#F7F6F2] px-3.5 py-2">
+      ) : activeSection === "purchases" ? (
+        <section className="space-y-5">
+          <form
+            onSubmit={(e) => void handleManualPurchase(e)}
+            className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
+          >
+            <h2 className="flex items-center gap-2 text-lg font-bold text-stone-950">
+              <PackagePlus className="h-5 w-5 text-emerald-700" />
+              {labels.inventory.addPurchase}
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <select
+                required
+                value={purchaseProdId}
+                onChange={(e) => setPurchaseProdId(e.target.value)}
+                className="min-h-[42px] rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold"
+              >
+                <option value="">-- Select Product --</option>
+                {liveProducts.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.canonicalName} ({p.purchaseUnitName || p.sellUnitName})
+                  </option>
+                ))}
+              </select>
               <input
-                type="checkbox"
-                checked={resetLooseBin}
-                onChange={(e) => setResetLooseBin(e.target.checked)}
-                className="h-5 w-5 rounded border-stone-300 accent-emerald-700"
+                type="text"
+                value={purchaseSupplier}
+                onChange={(e) => setPurchaseSupplier(e.target.value)}
+                placeholder="Supplier Name"
+                className="min-h-[42px] rounded-xl border border-stone-300 px-3 text-sm"
               />
-              <span className="text-sm font-semibold text-stone-800">
-                Reset Loose Bin freshness timer on restock
-              </span>
-            </label>
-
-            <Button
-              type="submit"
-              disabled={isSavingPurchase}
-              className="min-h-[48px] w-full text-base"
-            >
-              <PackagePlus className="h-4 w-4" aria-hidden="true" />
-              {isSavingPurchase ? "Saving..." : "Save Purchase Restock"}
+              <input
+                type="number"
+                required
+                min="0.01"
+                step="any"
+                value={purchaseQty}
+                onChange={(e) => setPurchaseQty(e.target.value)}
+                placeholder="Qty (Purchase Unit)"
+                className="vk-mono-num min-h-[42px] rounded-xl border border-stone-300 px-3 text-sm font-bold"
+              />
+              <input
+                type="number"
+                required
+                min="0"
+                step="0.01"
+                value={purchaseCostRupees}
+                onChange={(e) => setPurchaseCostRupees(e.target.value)}
+                placeholder="Cost / Unit (₹)"
+                className="vk-mono-num min-h-[42px] rounded-xl border border-stone-300 px-3 text-sm font-bold"
+              />
+              <select
+                value={purchasePayMode}
+                onChange={(e) => setPurchasePayMode(e.target.value as "CASH" | "CREDIT" | "UPI")}
+                className="min-h-[42px] rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold"
+              >
+                <option value="CASH">CASH</option>
+                <option value="UPI">UPI</option>
+                <option value="CREDIT">SUPPLIER CREDIT</option>
+              </select>
+            </div>
+            <Button type="submit" disabled={savingPurchase || !purchaseProdId}>
+              {savingPurchase ? labels.common.saving : labels.inventory.addPurchase}
             </Button>
           </form>
+
+          <div className="space-y-3 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+            <h2 className="text-lg font-bold text-stone-950">{ent.stockExtra.purchasesTabTitle}</h2>
+            {purchases.length === 0 ? (
+              <p className="text-sm text-stone-500">{ent.stockExtra.emptyPurchaseHint}</p>
+            ) : (
+              <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+                {purchases.map((pur) => (
+                  <div key={pur.id} className="space-y-2 p-4 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-stone-950">
+                          {pur.supplierName} {pur.supplierInvoiceNo ? `· #${pur.supplierInvoiceNo}` : ""}
+                        </p>
+                        <p className="text-xs text-stone-500">
+                          {pur.purchaseDate} · {pur.status} · Cash ₹{formatPaiseAsRupees(pur.cashPaidPaise)} / Credit ₹{formatPaiseAsRupees(pur.creditPaise)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="vk-mono-num text-base font-extrabold text-stone-950">
+                          ₹{formatPaiseAsRupees(pur.totalAmountPaise)}
+                        </span>
+                        {pur.status !== "VOIDED" ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => void handleVoidPurchase(pur.id)}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            {ent.stockExtra.voidPurchaseBtn}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {pur.items.length > 0 ? (
+                      <div className="flex flex-wrap gap-2 text-xs text-stone-700">
+                        {pur.items.map((it) => (
+                          <span key={it.id} className="rounded-lg bg-stone-100 px-2.5 py-1">
+                            {it.productNameSnapshot}: {it.qtyPurchaseUnits} {it.purchaseUnitName} (₹{formatPaiseAsRupees(it.lineTotalPaise)})
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section className="grid gap-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs lg:grid-cols-2">
+          <div>
+            <h2 className="text-lg font-bold text-stone-950">{labels.inventory.expiryTitle}</h2>
+            {overview && overview.expiryAtRisk.length > 0 ? (
+              <div className="mt-3 divide-y divide-stone-100 rounded-xl border border-stone-200">
+                {overview.expiryAtRisk.map((b) => (
+                  <div key={b.batchId} className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                    <div>
+                      <p className="font-bold text-stone-900">{b.canonicalName}</p>
+                      <p className="text-xs text-stone-500">
+                        {b.expiryDate} · {b.severity}
+                      </p>
+                    </div>
+                    <span className="vk-mono-num text-xs font-bold">
+                      {b.qtyRemainingBase} {b.unitLabel}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-stone-500">{labels.inventory.noExpiryMsg}</p>
+            )}
+          </div>
+
+          <div>
+            <h2 className="text-lg font-bold text-stone-950">{labels.inventory.lowStockTitle}</h2>
+            {overview && overview.lowStockReorder.length > 0 ? (
+              <div className="mt-3 divide-y divide-stone-100 rounded-xl border border-stone-200">
+                {overview.lowStockReorder.map((r) => (
+                  <div key={r.productId} className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                    <p className="font-bold text-stone-900">{r.canonicalName}</p>
+                    <span className="vk-mono-num text-xs font-bold text-amber-800">
+                      {r.availableQtyBase} / {r.thresholdBase} {r.unitLabel}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-stone-500">{labels.inventory.noLowStockMsg}</p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Add / Edit Product Dialog */}
+      <Dialog open={productModalOpen} onOpenChange={setProductModalOpen}>
+        <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+          <DialogTitle>{editingProd ? ent.stockExtra.editItemBtn : ent.stockExtra.addItemBtn}</DialogTitle>
+          <DialogDescription className="sr-only">Manage product SKU metadata and pricing</DialogDescription>
+          <form onSubmit={(e) => void handleSaveProduct(e)} className="mt-3 space-y-3.5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.itemNameLabel}</span>
+                <input
+                  type="text"
+                  required
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  className="min-h-[42px] w-full rounded-xl border border-stone-300 px-3 text-sm"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.skuCodeLabel}</span>
+                <input
+                  type="text"
+                  value={formSku}
+                  onChange={(e) => setFormSku(e.target.value)}
+                  className="min-h-[42px] w-full rounded-xl border border-stone-300 px-3 text-sm"
+                />
+              </label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.categoryLabel}</span>
+                <select
+                  value={formCatId}
+                  onChange={(e) => setFormCatId(e.target.value)}
+                  className="min-h-[42px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                >
+                  <option value="">-- None --</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex items-end gap-1.5">
+                <input
+                  type="text"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder={ent.stockExtra.newCategoryPlaceholder}
+                  className="min-h-[42px] flex-1 rounded-xl border border-stone-300 px-3 text-sm"
+                />
+                <Button type="button" size="sm" variant="outline" disabled={addingCategory} onClick={() => void handleCreateCategory()}>
+                  {ent.stockExtra.addCategoryBtn}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-4">
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.skuTypeLabel}</span>
+                <select
+                  value={formSkuType}
+                  onChange={(e) => setFormSkuType(e.target.value as "packed" | "loose")}
+                  className="min-h-[42px] w-full rounded-xl border border-stone-300 bg-white px-2.5 text-sm"
+                >
+                  <option value="packed">{ent.stockExtra.packedOption}</option>
+                  <option value="loose">{ent.stockExtra.looseOption}</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.baseUnitLabel}</span>
+                <select
+                  value={formBaseUnit}
+                  onChange={(e) => {
+                    const u = e.target.value as "g" | "ml" | "pcs";
+                    setFormBaseUnit(u);
+                    if (u === "g") {
+                      setFormSellUnitName("kg");
+                      setFormSellUnitBaseQty("1000");
+                    } else if (u === "ml") {
+                      setFormSellUnitName("L");
+                      setFormSellUnitBaseQty("1000");
+                    } else {
+                      setFormSellUnitName("pcs");
+                      setFormSellUnitBaseQty("1");
+                    }
+                  }}
+                  className="min-h-[42px] w-full rounded-xl border border-stone-300 bg-white px-2.5 text-sm"
+                >
+                  <option value="pcs">pcs</option>
+                  <option value="g">g (grams)</option>
+                  <option value="ml">ml</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.sellUnitNameLabel}</span>
+                <input
+                  type="text"
+                  required
+                  value={formSellUnitName}
+                  onChange={(e) => setFormSellUnitName(e.target.value)}
+                  className="min-h-[42px] w-full rounded-xl border border-stone-300 px-3 text-sm"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.sellUnitBaseQtyLabel}</span>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={formSellUnitBaseQty}
+                  onChange={(e) => setFormSellUnitBaseQty(e.target.value)}
+                  className="vk-mono-num min-h-[42px] w-full rounded-xl border border-stone-300 px-3 text-sm font-bold"
+                />
+              </label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.purchasePriceLabel}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={formCostRupees}
+                  onChange={(e) => setFormCostRupees(e.target.value)}
+                  className="vk-mono-num min-h-[42px] w-full rounded-xl border border-stone-300 px-3 text-sm font-bold"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.sellingPriceLabel}</span>
+                <input
+                  type="number"
+                  required
+                  min="0.01"
+                  step="0.01"
+                  value={formSellRupees}
+                  onChange={(e) => setFormSellRupees(e.target.value)}
+                  className="vk-mono-num min-h-[42px] w-full rounded-xl border border-stone-300 px-3 text-sm font-bold"
+                />
+              </label>
+              {!editingProd ? (
+                <label className="space-y-1">
+                  <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.openingStockLabel}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={formOpeningQty}
+                    onChange={(e) => setFormOpeningQty(e.target.value)}
+                    className="vk-mono-num min-h-[42px] w-full rounded-xl border border-stone-300 px-3 text-sm font-bold"
+                  />
+                </label>
+              ) : null}
+              <label className="space-y-1">
+                <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.minThresholdLabel}</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={formMinThreshold}
+                  onChange={(e) => setFormMinThreshold(e.target.value)}
+                  className="vk-mono-num min-h-[42px] w-full rounded-xl border border-stone-300 px-3 text-sm font-bold"
+                />
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setProductModalOpen(false)}>
+                {labels.common.cancel}
+              </Button>
+              <Button type="submit" disabled={savingProduct}>
+                {savingProduct ? labels.common.saving : ent.stockExtra.saveItemBtn}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Adjust Stock Dialog */}
+      <Dialog open={Boolean(adjustTarget)} onOpenChange={(o) => !o && setAdjustTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogTitle>{ent.stockExtra.adjustStockBtn}: {adjustTarget?.canonicalName}</DialogTitle>
+          <DialogDescription className="sr-only">Manual inventory balance adjustment</DialogDescription>
+          <form onSubmit={(e) => void handleAdjustStock(e)} className="mt-3 space-y-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.adjustDeltaLabel}</span>
+              <input
+                type="number"
+                required
+                value={adjustDelta}
+                onChange={(e) => setAdjustDelta(e.target.value)}
+                placeholder="e.g. 10 or -2"
+                className="vk-mono-num min-h-[42px] w-full rounded-xl border border-stone-300 px-3 text-sm font-bold"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold uppercase text-stone-600">{ent.stockExtra.adjustReasonLabel}</span>
+              <input
+                type="text"
+                required
+                value={adjustReason}
+                onChange={(e) => setAdjustReason(e.target.value)}
+                placeholder="e.g. Physical count correction"
+                className="min-h-[42px] w-full rounded-xl border border-stone-300 px-3 text-sm"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setAdjustTarget(null)}>
+                {labels.common.cancel}
+              </Button>
+              <Button type="submit" disabled={adjusting}>
+                {ent.stockExtra.adjustStockBtn}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Deactivate Confirm Dialog */}
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogTitle>{ent.stockExtra.confirmDeleteTitle}</DialogTitle>
+          <DialogDescription>{ent.stockExtra.confirmDeleteBody}</DialogDescription>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>
+              {labels.common.cancel}
+            </Button>
+            <Button type="button" variant="destructive" disabled={deleting} onClick={() => void handleConfirmDelete()}>
+              {ent.stockExtra.confirmDeleteBtn}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Movement & Price History Dialog */}
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogTitle>{historyData?.product.canonicalName} — {ent.stockExtra.historyBtn}</DialogTitle>
+          <DialogDescription className="sr-only">Stock movement and price history audit log</DialogDescription>
+          {historyData ? (
+            <div className="mt-3 space-y-5">
+              <div>
+                <h3 className="text-sm font-bold text-stone-900">{ent.stockExtra.movementsTitle}</h3>
+                <div className="mt-2 divide-y divide-stone-100 rounded-xl border border-stone-200">
+                  {historyData.movements.map((m) => (
+                    <div key={m.id} className="flex items-center justify-between px-3 py-2 text-xs">
+                      <span>{m.movementType} · {m.note ?? m.createdAt.slice(0, 10)}</span>
+                      <span className="vk-mono-num font-bold">
+                        {m.qtyDeltaBase > 0 ? "+" : ""}{m.qtyDeltaBase} {historyData.product.baseUnit}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-stone-900">{ent.stockExtra.priceHistoryTitle}</h3>
+                <div className="mt-2 divide-y divide-stone-100 rounded-xl border border-stone-200">
+                  {historyData.priceHistory.map((ph) => (
+                    <div key={ph.id} className="flex items-center justify-between px-3 py-2 text-xs">
+                      <span>{ph.reason ?? ph.source} · {ph.changedAt.slice(0, 10)}</span>
+                      <span className="vk-mono-num font-bold">
+                        {ph.oldSellPricePaise !== undefined && ph.oldSellPricePaise !== null
+                          ? `MRP ₹${formatPaiseAsRupees(ph.oldSellPricePaise)} → ₹${formatPaiseAsRupees(ph.newSellPricePaise ?? 0)}`
+                          : `Cost ₹${formatPaiseAsRupees(ph.oldCostPricePaise ?? 0)} → ₹${formatPaiseAsRupees(ph.newCostPricePaise ?? 0)}`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>

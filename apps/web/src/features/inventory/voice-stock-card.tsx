@@ -14,6 +14,7 @@ import {
 import { CheckCircle2, Mic, MicOff, PackagePlus, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "../../components/ui/button";
+import { getAuthSession } from "../../lib/api-client";
 import { getSpeechRecognitionConstructor, type BrowserSpeechRecognition } from "../../lib/speech";
 import { getFeatureLabels } from "../../messages/feature-translations";
 import { getLocaleConfig, type AppLocale } from "../../messages/translations";
@@ -29,9 +30,13 @@ interface VoiceStockCardProps {
 
 const API_URL = process.env["NEXT_PUBLIC_API_URL"] ?? "http://localhost:4000";
 
-function toSeedSkus(products: BootstrapProduct[], preset: StorePreset): SeedSku[] {
+function toSeedSkus(
+  products: BootstrapProduct[],
+  preset: StorePreset,
+  isAuthenticated: boolean
+): SeedSku[] {
   if (products.length === 0) {
-    return getCatalogForPreset(preset);
+    return isAuthenticated ? [] : getCatalogForPreset(preset);
   }
   return products.map((p) => ({
     skuId: p.id,
@@ -81,7 +86,7 @@ export function VoiceStockCard({
   const idempotencyKeyRef = useRef("");
 
   const eqHeights = [30, 56, 78, 44, 92, 66, 98, 52, 82, 42];
-  const catalog = useMemo(() => toSeedSkus(products, preset), [products, preset]);
+  const catalog = useMemo(() => toSeedSkus(products, preset, isAuthenticated), [products, preset, isAuthenticated]);
 
   const applyParsedDraft = useCallback(
     (rawText: string, nextDraft: TransactionDraft, summary: string, subtotalPaise: number) => {
@@ -213,10 +218,15 @@ export function VoiceStockCard({
             const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
             const fd = new FormData();
             fd.append("audio", blob, "restock.webm");
-            fd.append("locale", locale);
+            fd.append("languageCode", localeCfg.speechLang);
             fd.append("preset", preset);
+            const tok = getAuthSession()?.token;
             try {
-              const res = await fetch(`${API_URL}/api/v1/voice/parse`, { method: "POST", body: fd });
+              const res = await fetch(`${API_URL}/api/v1/voice/parse`, {
+                method: "POST",
+                ...(tok ? { headers: { Authorization: `Bearer ${tok}` } } : {}),
+                body: fd
+              });
               if (res.ok) {
                 const json = (await res.json()) as {
                   transcript?: string;
@@ -249,7 +259,7 @@ export function VoiceStockCard({
         recorder.start();
       }
 
-      if (SpeechRec) {
+      if (SpeechRec && (!isAuthenticated || typeof MediaRecorder === "undefined")) {
         const rec = new SpeechRec();
         rec.lang = localeCfg.speechLang;
         rec.continuous = false;

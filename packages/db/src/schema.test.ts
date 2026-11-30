@@ -3,14 +3,18 @@ import path from "node:path";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import {
+  analyticsDailySnapshots,
   assertValidUuid,
   cashExpenses,
+  categories,
   createDb,
   customerAliases,
   customers,
   dailyBillSequences,
   dailyCashRegisters,
   dailyCopilotActions,
+  emailVerificationTokens,
+  gallaHistoryEvents,
   getMigrationsFolder,
   holdCarts,
   idempotencyRecords,
@@ -19,24 +23,36 @@ import {
   invoices,
   ledgerEntries,
   looseBins,
+  priceHistory,
   productAliases,
   products,
+  productUnitPresets,
+  purchaseItems,
   purchaseReceipts,
   reminderOutbox,
+  sessions,
+  shopMemberships,
   shops,
   stockMovements,
   suppliers,
+  translationCache,
+  userIdentities,
+  users,
   withShopTx
 } from "./index.js";
 
 describe("@voicekhata/db shared schema and migration integrity", () => {
   const childTables = [
+    categories,
     suppliers,
     products,
     productAliases,
+    productUnitPresets,
+    priceHistory,
     customers,
     customerAliases,
     purchaseReceipts,
+    purchaseItems,
     inventoryBatches,
     looseBins,
     dailyBillSequences,
@@ -46,10 +62,21 @@ describe("@voicekhata/db shared schema and migration integrity", () => {
     ledgerEntries,
     cashExpenses,
     dailyCashRegisters,
+    gallaHistoryEvents,
     holdCarts,
     idempotencyRecords,
     dailyCopilotActions,
-    reminderOutbox
+    reminderOutbox,
+    analyticsDailySnapshots
+  ] as const;
+
+  const authGlobalTables = [
+    users,
+    userIdentities,
+    shopMemberships,
+    sessions,
+    emailVerificationTokens,
+    translationCache
   ] as const;
 
   it("enforces tenant shop_id column and RLS policies across all 19 child tables", () => {
@@ -60,6 +87,11 @@ describe("@voicekhata/db shared schema and migration integrity", () => {
       const cfg = getTableConfig(tbl);
       const colNames = cfg.columns.map((c) => c.name);
       expect(colNames).toContain("shop_id");
+      expect(cfg.policies.length).toBeGreaterThanOrEqual(1);
+    }
+
+    for (const tbl of authGlobalTables) {
+      const cfg = getTableConfig(tbl);
       expect(cfg.policies.length).toBeGreaterThanOrEqual(1);
     }
 
@@ -85,7 +117,8 @@ describe("@voicekhata/db shared schema and migration integrity", () => {
       "0000_extensions",
       "0001_shared_schema",
       "0002_triggers_and_rls",
-      "0003_fix_upi_vpa_regex"
+      "0003_fix_upi_vpa_regex",
+      "0004_galla_enterprise_upgrade"
     ]);
 
     const extSql = readFileSync(path.join(migrationsDir, "0000_extensions.sql"), "utf8");
@@ -106,6 +139,14 @@ describe("@voicekhata/db shared schema and migration integrity", () => {
     const vpaFixSql = readFileSync(path.join(migrationsDir, "0003_fix_upi_vpa_regex.sql"), "utf8");
     expect(vpaFixSql.charCodeAt(0)).not.toBe(0xfeff);
     expect(vpaFixSql).toContain("chk_shops_upi_vpa_format");
+
+    const v4Sql = readFileSync(path.join(migrationsDir, "0004_galla_enterprise_upgrade.sql"), "utf8");
+    expect(v4Sql.charCodeAt(0)).not.toBe(0xfeff);
+    expect(v4Sql).toContain('CREATE TABLE "users"');
+    expect(v4Sql).toContain('CREATE TABLE "purchase_items"');
+    expect(v4Sql).toContain('CREATE TABLE "price_history"');
+    expect(v4Sql).toContain('CREATE TABLE "galla_history_events"');
+    expect(v4Sql).toContain("trg_galla_history_events_append_only");
   });
 
   it("validates UUIDs eagerly before opening shop-scoped transactions", async () => {

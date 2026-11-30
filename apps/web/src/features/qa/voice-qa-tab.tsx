@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Button } from "../../components/ui/button";
-import { ApiError, askVoiceQuery } from "../../lib/api-client";
+import { ApiError, askVoiceQuery, getAuthSession } from "../../lib/api-client";
 import { getSpeechRecognitionConstructor, type BrowserSpeechRecognition } from "../../lib/speech";
 import { getFeatureLabels } from "../../messages/feature-translations";
 import { getLocaleConfig, type AppLocale } from "../../messages/translations";
@@ -280,18 +280,18 @@ export function VoiceQaTab({
   const eqHeights = [30, 56, 78, 44, 92, 66, 98, 52, 82, 42, 64, 36];
 
   const customerOptions = useMemo(() => {
-    if (cachedCustomers.length > 0) {
+    if (cachedCustomers.length > 0 || isAuthenticated) {
       return cachedCustomers.map((c) => ({ id: c.id, label: c.displayName }));
     }
     return STARTER_CUSTOMERS.map((c) => ({ id: c.customerId, label: c.displayName }));
-  }, [cachedCustomers]);
+  }, [cachedCustomers, isAuthenticated]);
 
   const productOptions = useMemo(() => {
-    if (cachedProducts.length > 0) {
+    if (cachedProducts.length > 0 || isAuthenticated) {
       return cachedProducts.map((p) => ({ id: p.id, label: p.canonicalName }));
     }
     return getCatalogForPreset(preset).map((s) => ({ id: s.skuId, label: s.canonicalName }));
-  }, [cachedProducts, preset]);
+  }, [cachedProducts, isAuthenticated, preset]);
 
   const executeQuery = useCallback(
     async (spec: VoiceQuerySpec, rawQuestion: string) => {
@@ -315,15 +315,22 @@ export function VoiceQaTab({
             ...(spec.productQuery ? { productQuery: spec.productQuery } : {})
           };
           try {
-            resolvedResponse = await askVoiceQuery(req);
+            resolvedResponse = await askVoiceQuery(req, locale);
           } catch (err) {
-            if (
-              err instanceof ApiError &&
-              (err.status === 400 || err.status === 404 || err.status === 422)
-            ) {
+            if (err instanceof ApiError) {
               setErrorMsg(err.message);
             }
           }
+        }
+
+        if (!resolvedResponse && isAuthenticated) {
+          if (!isOnline) {
+            setErrorMsg("Offline: reconnect to query your live store database.");
+          }
+          if (isMountedRef.current) {
+            setResult(null);
+          }
+          return;
         }
 
         const finalResponse: QueryAskResponse =
@@ -570,21 +577,29 @@ export function VoiceQaTab({
             const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
             const fd = new FormData();
             fd.append("audio", blob, "question.webm");
-            fd.append("locale", locale);
+            fd.append("languageCode", localeCfg.speechLang);
             fd.append("preset", preset);
+            const tok = getAuthSession()?.token;
             try {
-              const res = await fetch(`${API_URL}/api/v1/voice/parse`, { method: "POST", body: fd });
+              const res = await fetch(`${API_URL}/api/v1/voice/parse`, {
+                method: "POST",
+                ...(tok ? { headers: { Authorization: `Bearer ${tok}` } } : {}),
+                body: fd
+              });
               if (res.ok) {
                 const json = (await res.json()) as {
                   transcript?: string;
+                  draft?: { intent?: string; querySpec?: VoiceQuerySpec };
                   querySpec?: VoiceQuerySpec;
                   intent?: string;
                 };
                 if (json.transcript) {
                   setQuestionText(json.transcript);
                 }
-                if (json.intent === "QUERY" && json.querySpec) {
-                  await executeQuery(json.querySpec, json.transcript ?? questionText);
+                const resolvedSpec = json.draft?.querySpec ?? json.querySpec;
+                const resolvedIntent = json.draft?.intent ?? json.intent;
+                if (resolvedIntent === "QUERY" && resolvedSpec) {
+                  await executeQuery(resolvedSpec, json.transcript ?? questionText);
                   return;
                 }
                 if (json.transcript) {
@@ -601,7 +616,7 @@ export function VoiceQaTab({
         recorder.start();
       }
 
-      if (SpeechRec) {
+      if (SpeechRec && typeof MediaRecorder === "undefined") {
         const rec = new SpeechRec();
         rec.lang = localeCfg.speechLang;
         rec.continuous = false;
@@ -648,17 +663,19 @@ export function VoiceQaTab({
     const chosenProduct = selectedProductId
       ? productOptions.find((p) => p.id === selectedProductId)
       : undefined;
+      const fallbackCustomerQuery = !isAuthenticated ? "Ramesh" : undefined;
+    const fallbackProductQuery = !isAuthenticated ? "Chawal" : undefined;
     const spec: VoiceQuerySpec = {
       queryId,
       ...(queryId === "CUSTOMER_BALANCE" && chosenCustomer
         ? { customerId: chosenCustomer.id, customerQuery: chosenCustomer.label }
-        : queryId === "CUSTOMER_BALANCE"
-          ? { customerQuery: "Ramesh" }
+        : queryId === "CUSTOMER_BALANCE" && fallbackCustomerQuery
+          ? { customerQuery: fallbackCustomerQuery }
           : {}),
       ...(queryId === "COST_MARGIN_WHISPER" && chosenProduct
         ? { productId: chosenProduct.id, productQuery: chosenProduct.label }
-        : queryId === "COST_MARGIN_WHISPER"
-          ? { productQuery: "Chawal" }
+        : queryId === "COST_MARGIN_WHISPER" && fallbackProductQuery
+          ? { productQuery: fallbackProductQuery }
           : {})
     };
     await executeQuery(spec, presetInfo.samplePrompt);

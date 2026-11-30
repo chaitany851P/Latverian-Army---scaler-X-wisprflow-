@@ -167,7 +167,7 @@ async function main(): Promise<void> {
       return;
     }
 
-    console.log(`=== VoiceKhata Local Analysis Report (${report.shop.name}) ===`);
+    console.log(`=== MunimJi Local Analysis Report (${report.shop.name}) ===`);
     console.log(`Business Date     : ${report.businessDate}`);
     console.log(`Expected Cash     : ₹${report.expectedCashRupees}`);
     console.log(`Near-Expiry Lots  : ${report.nearExpiryBatches.length}`);

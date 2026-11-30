@@ -1,4 +1,4 @@
-import { createDb, shops, withShopTx, withSystemScope } from "@voicekhata/db";
+import { createDb, loadWorkspaceEnv, shops, withShopTx, withSystemScope } from "@voicekhata/db";
 import { eq } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { computeShopBusinessDate } from "./lib/shop-math.js";
@@ -6,6 +6,8 @@ import {
   generateDailyCopilotForShop,
   prepareEodSnapshotForShop
 } from "./modules/copilot/copilot-generator.js";
+
+loadWorkspaceEnv();
 
 const QUEUE_COPILOT_DAILY = "copilot.daily.generate";
 const QUEUE_COPILOT_EOD = "copilot.eod.snapshot";

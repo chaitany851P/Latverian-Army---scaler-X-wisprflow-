@@ -26,6 +26,7 @@ import {
 } from "../../components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { buildGeneratedBill, getMonthEndIsoDate, type GeneratedBill } from "../../lib/bill";
+import { getAuthSession } from "../../lib/api-client";
 import { offlineCounterDb, type HoldCartState, type OfflinePendingDraft } from "../../lib/offline-db";
 import { getSpeechRecognitionConstructor, type BrowserSpeechRecognition } from "../../lib/speech";
 import { generateUpiQrDataUrl } from "../../lib/upi-qr";
@@ -87,8 +88,10 @@ export function CounterBench(props: CounterBenchProps = {}) {
 
   const [preset, setPreset] = useState<StorePreset>(shopContext?.preset ?? "kirana");
   const [carts, setCarts] = useState<HoldCartState[]>(() => {
-    const initialSample = SAMPLE_UTTERANCES[0] ?? "";
-    const initialParsed = parseSandboxUtterance(initialSample, "kirana");
+    const initialSample = shopContext ? "" : (SAMPLE_UTTERANCES[0] ?? "");
+    const initialParsed = initialSample
+      ? parseSandboxUtterance(initialSample, "kirana", undefined, injectedCatalogContext)
+      : null;
     return [
       {
         id: "cart-1",
@@ -96,7 +99,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
         transcript: initialSample,
         parsed: initialParsed,
         selectedCustomer:
-          initialParsed.candidateCustomers.length === 1
+          initialParsed && initialParsed.candidateCustomers.length === 1
             ? (initialParsed.candidateCustomers[0] ?? null)
             : null,
         dueDateIso: getMonthEndIsoDate(),
@@ -305,17 +308,27 @@ export function CounterBench(props: CounterBenchProps = {}) {
       const currentParsed = options?.skipActiveContext ? null : (activeCartRef.current?.parsed ?? null);
       setIsParsing(true);
       try {
+        const sessionToken = getAuthSession()?.token;
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (sessionToken) {
+          headers["Authorization"] = `Bearer ${sessionToken}`;
+        }
+        const useDbCandidates = Boolean(shopContext?.shopId && sessionToken);
         const res = await fetch(`${API_URL}/api/v1/voice/parse`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             transcript: textToParse,
             preset: targetPreset,
             languageCode: localeCfg.speechLang,
             ...(shopContext?.shopId ? { shopId: shopContext.shopId } : {}),
             ...(currentParsed ? { activeResult: currentParsed } : {}),
-            ...(injectedCatalogContext?.catalog ? { catalog: injectedCatalogContext.catalog } : {}),
-            ...(injectedCatalogContext?.customers ? { customers: injectedCatalogContext.customers } : {})
+            ...(!useDbCandidates && injectedCatalogContext?.catalog
+              ? { catalog: injectedCatalogContext.catalog }
+              : {}),
+            ...(!useDbCandidates && injectedCatalogContext?.customers
+              ? { customers: injectedCatalogContext.customers }
+              : {})
           })
         });
         if (!res.ok) {
@@ -444,9 +457,13 @@ export function CounterBench(props: CounterBenchProps = {}) {
           setIsParsing(true);
           try {
             const currentParsed = activeCartRef.current?.parsed ?? null;
+            const authToken = getAuthSession()?.token;
             const res = await fetch(`${API_URL}/api/v1/voice/parse`, {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+              },
               body: JSON.stringify({
                 audioBase64,
                 mimeType: blob.type || "audio/webm",
@@ -662,7 +679,12 @@ export function CounterBench(props: CounterBenchProps = {}) {
       setPreset(row.preset);
     }
     if (row.draft) {
-      const localResult = parseSandboxUtterance(row.rawTranscript, row.preset ?? preset);
+      const localResult = parseSandboxUtterance(
+        row.rawTranscript,
+        row.preset ?? preset,
+        undefined,
+        injectedCatalogContext
+      );
       updateActiveCart((prev) => ({
         ...prev,
         transcript: row.rawTranscript,
@@ -692,9 +714,15 @@ export function CounterBench(props: CounterBenchProps = {}) {
         : parsed.subtotalPaise
       : 10000;
     const amountRupees = formatPaiseAsRupees(Math.max(100, payablePaise));
+    const resolvedVpa = shopContext ? shopContext.upiVpa : "munimji-sandbox@upi";
+    if (!resolvedVpa) {
+      setSpeechStatus("Configure your Shop UPI VPA in Settings to generate live payment QR.");
+      setQrUrl(null);
+      return;
+    }
     const dataUrl = await generateUpiQrDataUrl({
-      vpa: shopContext?.upiVpa ?? "voicekhata-demo@upi",
-      payeeName: shopContext?.shopName ?? "VoiceKhata Demo Store",
+      vpa: resolvedVpa,
+      payeeName: shopContext?.shopName ?? "M.U.N.I.M.J.I. Sandbox",
       amountRupees,
       note: "Counter Bill"
     });
@@ -721,27 +749,29 @@ export function CounterBench(props: CounterBenchProps = {}) {
           candidateSkus: [],
           warnings: []
         };
-        const baseStepQty = sku.skuType === "loose" ? Math.max(1, sku.baseMultiplier) : 1;
+        const unitBaseQty = Math.max(1, sku.baseMultiplier);
+        const addQty = Math.max(1, sku.quantityBaseToAdd ?? (sku.skuType === "loose" ? unitBaseQty : 1));
         const nextItems = [...baseResult.draft.items];
         const existingIdx = nextItems.findIndex((i) => i.skuId === sku.skuId);
         if (existingIdx >= 0) {
           const existing = nextItems[existingIdx]!;
-          const nextQty = existing.quantityBase + baseStepQty;
+          const itemBaseMult = Math.max(1, existing.baseMultiplier ?? unitBaseQty);
+          const nextQty = existing.quantityBase + addQty;
           nextItems[existingIdx] = {
             ...existing,
             quantityBase: nextQty,
-            lineTotalPaise: Math.max(0, Math.round((nextQty * existing.unitPricePaise) / baseStepQty))
+            lineTotalPaise: Math.max(0, Math.round((nextQty * existing.unitPricePaise) / itemBaseMult))
           };
         } else {
           nextItems.push({
             skuId: sku.skuId,
             canonicalName: sku.canonicalName,
-            quantityBase: baseStepQty,
+            quantityBase: addQty,
             unitLabel: sku.unitLabel,
             unitPricePaise: sku.sellPricePaise,
-            lineTotalPaise: sku.sellPricePaise,
+            lineTotalPaise: Math.max(0, Math.round((addQty * sku.sellPricePaise) / unitBaseQty)),
             confidence: 1,
-            baseMultiplier: baseStepQty,
+            baseMultiplier: unitBaseQty,
             gstPercent: sku.gstPercent
           });
         }
@@ -779,6 +809,53 @@ export function CounterBench(props: CounterBenchProps = {}) {
     [updateActiveCart]
   );
 
+  const adjustCartItemQty = useCallback(
+    (skuId: string, nextQtyBase: number) => {
+      updateActiveCart((prev) => {
+        const baseResult = prev.parsed;
+        if (!baseResult) return prev;
+        const nextItems =
+          nextQtyBase <= 0
+            ? baseResult.draft.items.filter((i) => i.skuId !== skuId)
+            : baseResult.draft.items.map((item) => {
+                if (item.skuId !== skuId) return item;
+                const mult = Math.max(1, item.baseMultiplier ?? 1);
+                return {
+                  ...item,
+                  quantityBase: nextQtyBase,
+                  lineTotalPaise: Math.max(0, Math.round((nextQtyBase * item.unitPricePaise) / mult))
+                };
+              });
+        const nextSubtotal = nextItems.reduce((sum, i) => sum + i.lineTotalPaise, 0);
+        const nextTax = nextItems.reduce(
+          (sum, i) => sum + splitMrpInclusiveTax(i.lineTotalPaise, i.gstPercent ?? 0).taxPaise,
+          0
+        );
+        const origCash = baseResult.draft.paymentSplit.cashPaise;
+        const origUpi = baseResult.draft.paymentSplit.upiPaise;
+        const origUdhaar = baseResult.draft.paymentSplit.udhaarPaise;
+        const nextCash = origUpi === 0 && origUdhaar === 0 ? nextSubtotal : Math.min(origCash, nextSubtotal);
+        const nextUdhaar = Math.max(0, nextSubtotal - nextCash - origUpi);
+        const nextDraft = {
+          ...baseResult.draft,
+          items: nextItems,
+          paymentSplit: { cashPaise: nextCash, upiPaise: origUpi, udhaarPaise: nextUdhaar }
+        };
+        return {
+          ...prev,
+          parsed: {
+            ...baseResult,
+            draft: nextDraft,
+            subtotalPaise: nextSubtotal,
+            taxPaise: nextTax,
+            englishSummary: buildEnglishSummary(nextDraft, nextSubtotal)
+          }
+        };
+      });
+    },
+    [updateActiveCart]
+  );
+
   const markCommittedAndReset = useCallback(
     (notice: string) => {
       updateActiveCart((prev) => ({
@@ -804,6 +881,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
     isListening,
     isParsing,
     addQuickTapItem,
+    adjustCartItemQty,
     runVoiceText: async (text) => runParse(text, preset),
     markCommittedAndReset
   };
@@ -1206,7 +1284,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                               }`}
                             >
                               {cust.displayName} · {fl.counter.prevLabel} ₹
-                              {formatPaiseAsRupees(cust.previousBalancePaise)} ({cust.riskTier})
+                              {formatPaiseAsRupees(cust.previousBalancePaise)}
                             </button>
                           ))}
                         </div>
@@ -1220,28 +1298,56 @@ export function CounterBench(props: CounterBenchProps = {}) {
                     {/* Itemized Receipt Rows */}
                     {parsed.draft.items.length > 0 ? (
                       <div className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white">
-                        {parsed.draft.items.map((item) => (
-                          <div
-                            key={`${item.skuId}-${item.quantityBase}`}
-                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate font-semibold text-stone-950">
-                                {item.canonicalName}
-                              </p>
-                              <p className="vk-mono-num text-xs text-stone-500">
-                                {item.quantityBase}{" "}
-                                {item.unitLabel === "kg" || item.unitLabel === "g"
-                                  ? "g"
-                                  : item.unitLabel}{" "}
-                                @ ₹{formatPaiseAsRupees(item.unitPricePaise)}
-                              </p>
+                        {parsed.draft.items.map((item) => {
+                          const step = Math.max(1, item.baseMultiplier ?? 1);
+                          return (
+                            <div
+                              key={`${item.skuId}-${item.quantityBase}`}
+                              className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-semibold text-stone-950">
+                                  {item.canonicalName}
+                                </p>
+                                <p className="vk-mono-num text-xs text-stone-500">
+                                  {step > 1 && item.quantityBase % step === 0
+                                    ? `${item.quantityBase / step} × ${item.unitLabel}`
+                                    : `${item.quantityBase} ${item.unitLabel}`}{" "}
+                                  @ ₹{formatPaiseAsRupees(item.unitPricePaise)}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  aria-label={`Decrease ${item.canonicalName}`}
+                                  onClick={() => adjustCartItemQty(item.skuId, Math.max(0, item.quantityBase - step))}
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                                >
+                                  −
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Increase ${item.canonicalName}`}
+                                  onClick={() => adjustCartItemQty(item.skuId, item.quantityBase + step)}
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                                >
+                                  +
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${item.canonicalName}`}
+                                  onClick={() => adjustCartItemQty(item.skuId, 0)}
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-xs font-bold text-red-700 hover:bg-red-100"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                              <span className="vk-mono-num shrink-0 font-bold text-stone-950">
+                                ₹{formatPaiseAsRupees(item.lineTotalPaise)}
+                              </span>
                             </div>
-                            <span className="vk-mono-num shrink-0 font-bold text-stone-950">
-                              ₹{formatPaiseAsRupees(item.lineTotalPaise)}
-                            </span>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : null}
 
