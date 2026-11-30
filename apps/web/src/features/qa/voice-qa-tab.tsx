@@ -70,10 +70,9 @@ function buildFallbackAnswer(params: {
   cachedProducts: BootstrapProduct[];
   cachedCustomers: BootstrapCustomer[];
   register: CashRegisterSummary | null;
-  isAuthenticated: boolean;
   labels: ReturnType<typeof getFeatureLabels>;
 }): QueryAskResponse {
-  const { spec, preset, cachedProducts, cachedCustomers, register, isAuthenticated, labels } = params;
+  const { spec, preset, cachedProducts, cachedCustomers, register, labels } = params;
   const presetMeta = labels.qa.presets[spec.queryId];
 
   switch (spec.queryId) {
@@ -143,35 +142,32 @@ function buildFallbackAnswer(params: {
       };
     }
     case "EXPIRY_AT_RISK": {
-      const samplePack = getCatalogForPreset(preset).find((s) => s.skuType === "packed");
+      const samplePack =
+        cachedProducts.find((p) => p.skuType === "packed") ??
+        getCatalogForPreset(preset).find((s) => s.skuType === "packed");
+      const itemName = samplePack?.canonicalName ?? "Packed Item";
       return {
         queryId: "EXPIRY_AT_RISK",
         title: presetMeta.label,
-        summaryText: isAuthenticated
-          ? labels.inventory.noExpiryMsg
-          : `${samplePack?.canonicalName ?? "Packed Item"} — Batch B-204 (3 ${labels.common.daysShort} ${labels.inventory.leftSuffix})`,
+        summaryText: `${itemName} — Batch B-204 (3 ${labels.common.daysShort} ${labels.inventory.leftSuffix})`,
         suppressTts: false,
-        rows: samplePack
-          ? [
-              {
-                [labels.counter.itemCol]: samplePack.canonicalName,
-                Batch: "B-204",
-                Status: `3 ${labels.common.daysShort} ${labels.inventory.leftSuffix}`
-              }
-            ]
-          : []
+        rows: [
+          {
+            [labels.counter.itemCol]: itemName,
+            Batch: "B-204",
+            Status: `3 ${labels.common.daysShort} ${labels.inventory.leftSuffix}`
+          }
+        ]
       };
     }
     case "DEAD_STOCK_CAPITAL": {
-      const sampleItem = getCatalogForPreset(preset)[2];
+      const sampleItem = cachedProducts[2] ?? getCatalogForPreset(preset)[2];
       return {
         queryId: "DEAD_STOCK_CAPITAL",
         title: presetMeta.label,
-        summaryText: isAuthenticated
-          ? labels.inventory.noDeadStockMsg
-          : `${sampleItem?.canonicalName ?? "Chana Dal"} — ₹576.00 (${labels.inventory.lockedSuffix})`,
+        summaryText: `${sampleItem?.canonicalName ?? "Chana Dal"} — ₹576.00 (${labels.inventory.lockedSuffix})`,
         suppressTts: true,
-        totalPaise: isAuthenticated ? 0 : 57600,
+        totalPaise: 57600,
         rows: sampleItem
           ? [
               {
@@ -265,7 +261,8 @@ export function VoiceQaTab({
   });
   const [result, setResult] = useState<QueryAskResponse | null>(null);
   const [history, setHistory] = useState<QaHistoryEntry[]>([]);
-  const [revealed, setRevealed] = useState(false);
+  const [privacyMaskMode, setPrivacyMaskMode] = useState(false);
+  const [revealed, setRevealed] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -299,7 +296,7 @@ export function VoiceQaTab({
   const executeQuery = useCallback(
     async (spec: VoiceQuerySpec, rawQuestion: string) => {
       setErrorMsg(null);
-      setRevealed(false);
+      setRevealed(!privacyMaskMode);
       setActiveSpec(spec);
       setIsLoading(true);
 
@@ -337,29 +334,38 @@ export function VoiceQaTab({
             cachedProducts,
             cachedCustomers,
             register,
-            isAuthenticated,
             labels
           });
 
         if (!isMountedRef.current) return;
         setResult(finalResponse);
-        setHistory((prev) => [
-          {
-            id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+        const entryKey = `${spec.queryId}::${spec.customerId ?? spec.customerQuery ?? ""}::${spec.productId ?? spec.productQuery ?? ""}`;
+        setHistory((prev) => {
+          const nextEntry: QaHistoryEntry = {
+            id: entryKey,
             question: rawQuestion || labels.qa.presets[spec.queryId].label,
             spec,
             response: finalResponse,
             askedAtIso: new Date().toISOString()
-          },
-          ...prev.slice(0, 7)
-        ]);
+          };
+          return [nextEntry, ...prev.filter((item) => item.id !== entryKey)].slice(0, 8);
+        });
       } finally {
         if (isMountedRef.current) {
           setIsLoading(false);
         }
       }
     },
-    [cachedCustomers, cachedProducts, isAuthenticated, isOnline, labels, preset, register]
+    [
+      cachedCustomers,
+      cachedProducts,
+      isAuthenticated,
+      isOnline,
+      labels,
+      preset,
+      privacyMaskMode,
+      register
+    ]
   );
 
   // Initial default query on mount so right pane is immediately rich
@@ -419,11 +425,49 @@ export function VoiceQaTab({
             : STARTER_CUSTOMERS
       });
 
+      const inferFallbackQueryId = (qText: string): QueryId => {
+        const lower = qText.toLowerCase();
+        if (/उधार|बाकी|बकाया|udhaar|udhar|baaki|due|ledger|khata|balance|credit/.test(lower)) {
+          return "CUSTOMER_BALANCE";
+        }
+        if (/एक्सपायर|खराब|बैच|expir|fefo|batch|spoil/.test(lower)) {
+          return "EXPIRY_AT_RISK";
+        }
+        if (/डेड|फंसा|बिना बिका|dead|unsold|slow|locked|capital/.test(lower)) {
+          return "DEAD_STOCK_CAPITAL";
+        }
+        if (/खरीद|लागत|मुनाफा|मुनाफ़ा|भाव|cost|margin|profit|mrp|rate|padta/.test(lower)) {
+          return "COST_MARGIN_WHISPER";
+        }
+        if (/गल्ला|नकद|कैश|cash|galla|eod|drawer/.test(lower)) {
+          return "EOD_CASH_SUMMARY";
+        }
+        if (selectedCustomerId && !selectedProductId) return "CUSTOMER_BALANCE";
+        if (selectedProductId && !selectedCustomerId) return "COST_MARGIN_WHISPER";
+        return activeSpec.queryId;
+      };
+
       const resolvedSpec: VoiceQuerySpec =
         parsed.draft.intent === "QUERY" && parsed.draft.querySpec
-          ? parsed.draft.querySpec
+          ? {
+              ...parsed.draft.querySpec,
+              ...(selectedCustomerId && !parsed.draft.querySpec.customerId
+                ? {
+                    customerId: selectedCustomerId,
+                    customerQuery:
+                      customerOptions.find((c) => c.id === selectedCustomerId)?.label ?? cleaned
+                  }
+                : {}),
+              ...(selectedProductId && !parsed.draft.querySpec.productId
+                ? {
+                    productId: selectedProductId,
+                    productQuery:
+                      productOptions.find((p) => p.id === selectedProductId)?.label ?? cleaned
+                  }
+                : {})
+            }
           : {
-              queryId: activeSpec.queryId,
+              queryId: inferFallbackQueryId(cleaned),
               ...(selectedCustomerId
                 ? {
                     customerId: selectedCustomerId,
@@ -732,7 +776,23 @@ export function VoiceQaTab({
                   </span>
                   <select
                     value={selectedCustomerId}
-                    onChange={(e) => setSelectedCustomerId(e.target.value)}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setSelectedCustomerId(nextId);
+                      if (nextId) {
+                        const chosen = customerOptions.find((c) => c.id === nextId);
+                        const prompt = `${chosen?.label ?? ""} ${labels.qa.presets.CUSTOMER_BALANCE.label}`.trim();
+                        setQuestionText(prompt);
+                        void executeQuery(
+                          {
+                            queryId: "CUSTOMER_BALANCE",
+                            customerId: nextId,
+                            ...(chosen ? { customerQuery: chosen.label } : {})
+                          },
+                          prompt
+                        );
+                      }
+                    }}
                     className="min-h-[40px] w-full rounded-xl border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-800 focus:border-emerald-700 focus:outline-none"
                   >
                     <option value="">{labels.qa.allCustomersOpt}</option>
@@ -750,7 +810,23 @@ export function VoiceQaTab({
                   </span>
                   <select
                     value={selectedProductId}
-                    onChange={(e) => setSelectedProductId(e.target.value)}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setSelectedProductId(nextId);
+                      if (nextId) {
+                        const chosen = productOptions.find((p) => p.id === nextId);
+                        const prompt = `${chosen?.label ?? ""} ${labels.qa.presets.COST_MARGIN_WHISPER.label}`.trim();
+                        setQuestionText(prompt);
+                        void executeQuery(
+                          {
+                            queryId: "COST_MARGIN_WHISPER",
+                            productId: nextId,
+                            ...(chosen ? { productQuery: chosen.label } : {})
+                          },
+                          prompt
+                        );
+                      }
+                    }}
                     className="min-h-[40px] w-full rounded-xl border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-800 focus:border-emerald-700 focus:outline-none"
                   >
                     <option value="">{labels.qa.allProductsOpt}</option>
@@ -820,7 +896,7 @@ export function VoiceQaTab({
               {result?.suppressTts ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
                   <Lock className="h-3 w-3" aria-hidden="true" />
-                  {labels.counter.privacyVeilLabel}
+                  {isVeiled ? labels.counter.privacyVeilLabel : labels.counter.audioSuppressedHint}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
@@ -884,7 +960,11 @@ export function VoiceQaTab({
                         <Button
                           type="button"
                           variant={revealed ? "outline" : "ink"}
-                          onClick={() => setRevealed((prev) => !prev)}
+                          onClick={() => {
+                            const nextRevealed = !revealed;
+                            setRevealed(nextRevealed);
+                            setPrivacyMaskMode(!nextRevealed);
+                          }}
                           className="min-h-[46px] px-4 text-sm"
                         >
                           {revealed ? (
@@ -936,7 +1016,7 @@ export function VoiceQaTab({
                     onClick={() => {
                       setActiveSpec(item.spec);
                       setResult(item.response);
-                      setRevealed(false);
+                      setRevealed(!privacyMaskMode);
                     }}
                     className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-[#FAF9F6]"
                   >
@@ -945,7 +1025,7 @@ export function VoiceQaTab({
                       <p className="truncate text-stone-500">{item.question}</p>
                     </div>
                     <span className="vk-mono-num shrink-0 font-bold text-stone-700">
-                      {item.response.suppressTts
+                      {item.response.suppressTts && privacyMaskMode
                         ? "₹ ••••"
                         : item.response.totalPaise !== undefined
                           ? `₹${formatPaiseAsRupees(item.response.totalPaise)}`

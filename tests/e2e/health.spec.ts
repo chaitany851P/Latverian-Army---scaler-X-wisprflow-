@@ -12,12 +12,16 @@ test("counter human test bench generates bill and navigates full workspace route
   // Default Hindi locale renders localized Counter card before switching languages
   await expect(page.getByText(/ड्राफ्ट कार्ड/)).toBeVisible();
 
-  // Navigate to dedicated Voice Q&A (/qa) route and verify Privacy Veil reveal + query execution
+  // Navigate to dedicated Voice Q&A (/qa) route, verify answer + Privacy Veil toggle + preset switch
   await desktopNav.getByRole("link", { name: /बोल के पूछो/ }).click();
   await expect(page).toHaveURL(/\/qa$/);
-  await expect(page.getByText("₹ ••••")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^छिपाएं$/ })).toBeVisible();
+  await page.getByRole("button", { name: /^छिपाएं$/ }).click();
+  await expect(page.getByText("₹ ••••").first()).toBeVisible();
   await page.getByRole("button", { name: /गोपनीय उत्तर दिखाएं/ }).click();
   await expect(page.getByText("₹ ••••")).toHaveCount(0);
+  await page.getByRole("button", { name: /ग्राहक का बाकी उधार/ }).click();
+  await expect(page.getByText(/Ramesh/i).first()).toBeVisible();
 
   // Navigate across dedicated App Router pages
   await desktopNav.getByRole("link", { name: /खाता/ }).click();
