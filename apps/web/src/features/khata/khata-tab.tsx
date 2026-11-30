@@ -710,6 +710,16 @@ export function KhataTab({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                if (filteredCustomers.length === 1 && filteredCustomers[0]) {
+                  void openCustomerStatement(filteredCustomers[0]);
+                } else if (isAuthenticated && isOnline) {
+                  void loadCustomers();
+                }
+              }
+            }}
             placeholder={labels.khata.searchPlaceholder}
             className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white pl-10 pr-4 text-sm font-medium text-stone-950 placeholder:text-stone-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/15"
           />

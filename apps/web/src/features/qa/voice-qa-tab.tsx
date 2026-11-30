@@ -793,6 +793,12 @@ export function VoiceQaTab({
                         );
                       }
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        void handleAskText(questionText);
+                      }
+                    }}
                     className="min-h-[40px] w-full rounded-xl border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-800 focus:border-emerald-700 focus:outline-none"
                   >
                     <option value="">{labels.qa.allCustomersOpt}</option>
@@ -825,6 +831,12 @@ export function VoiceQaTab({
                           },
                           prompt
                         );
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        void handleAskText(questionText);
                       }
                     }}
                     className="min-h-[40px] w-full rounded-xl border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-800 focus:border-emerald-700 focus:outline-none"

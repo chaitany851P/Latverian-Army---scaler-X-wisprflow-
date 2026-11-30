@@ -198,7 +198,13 @@ export function ExpenseConfirmCard({
     };
 
     return (
-      <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/75 p-4">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleConfirmExpense();
+        }}
+        className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/75 p-4"
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Wallet className="h-4 w-4 text-amber-800" aria-hidden="true" />
@@ -277,15 +283,14 @@ export function ExpenseConfirmCard({
         ) : null}
 
         <Button
-          type="button"
+          type="submit"
           disabled={isSaving}
-          onClick={() => void handleConfirmExpense()}
           className="min-h-[46px] w-full px-5 text-sm font-bold"
         >
           <Receipt className="h-4 w-4" aria-hidden="true" />
           {isSaving ? labels.common.saving : labels.counter.confirmExpenseBtn}
         </Button>
-      </div>
+      </form>
     );
   }
 
@@ -368,7 +373,13 @@ export function ExpenseConfirmCard({
   };
 
   return (
-    <div className="w-full space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleConfirmPurchase();
+      }}
+      className="w-full space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4"
+    >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <PackagePlus className="h-4 w-4 text-emerald-800" aria-hidden="true" />
@@ -428,14 +439,13 @@ export function ExpenseConfirmCard({
       ) : null}
 
       <Button
-        type="button"
+        type="submit"
         disabled={isSaving}
-        onClick={() => void handleConfirmPurchase()}
         className="min-h-[46px] w-full px-5 text-sm font-bold"
       >
         <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
         {isSaving ? labels.common.saving : labels.counter.confirmPurchaseBtn}
       </Button>
-    </div>
+    </form>
   );
 }

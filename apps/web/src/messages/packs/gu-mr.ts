@@ -302,7 +302,17 @@ export const GU_LABELS: FeatureLabels = {
     noExpiryMsg: "હાલ કોઈ બેચ એક્સપાયરી નજીક નથી.",
     noBinsMsg: "હજુ કોઈ છૂટક ડબ્બો ટ્રેક થયો નથી.",
     noLowStockMsg: "બધી વસ્તુઓ પૂરતા સ્ટોકમાં છે.",
-    noDeadStockMsg: "છેલ્લા 30 દિવસમાં કોઈ ડેડ સ્ટોક નથી."
+    noDeadStockMsg: "છેલ્લા 30 દિવસમાં કોઈ ડેડ સ્ટોક નથી.",
+    voiceStockTitle: "બોલીને સ્ટોક ઉમેરો (બોરી / પેટી / કિલો)",
+    voiceStockHint: "આવેલ માલ બોલો અથવા લખીને Enter દબાવો — તરત સ્ટોકમાં ઉમેરવા પ્રીવ્યૂ ખુલશે.",
+    voiceStockPlaceholder: "દા.ત. 2 bori chawal 1800 અથવા 10 pack milk 500",
+    voiceStockSpeakBtn: "સ્ટોક બોલો",
+    voiceStockStopBtn: "માઇક રોકો",
+    voiceStockParseBtn: "સ્ટોક તપાસો",
+    voiceStockSampleChip1: "2 બોરી ચોખા 1800",
+    voiceStockSampleChip2: "10 પેક દૂધ 500",
+    voiceStockConfirmBtn: "સ્ટોકમાં ઉમેરો",
+    voiceStockCancelBtn: "રદ કરો"
   },
   galla: {
     title: "ગલ્લો રોકડ અને દિવસ બંધ (EOD)",
@@ -664,7 +674,17 @@ export const MR_LABELS: FeatureLabels = {
     noExpiryMsg: "लवकर एक्सपायर होणारे बॅच नाहीत.",
     noBinsMsg: "सुटे डबे अद्याप नाहीत.",
     noLowStockMsg: "सर्व वस्तू पुरेशा स्टॉकमध्ये आहेत.",
-    noDeadStockMsg: "मागील 30 दिवसांत कोणताही डेड स्टॉक नाही."
+    noDeadStockMsg: "मागील 30 दिवसांत कोणताही डेड स्टॉक नाही.",
+    voiceStockTitle: "बोलून स्टॉक जोडा (पोती / पेटी / किलो)",
+    voiceStockHint: "आलेला माल बोला किंवा लिहून Enter दाबा — लगेच स्टॉकमध्ये जोडण्यासाठी प्रीव्ह्यू दिसेल.",
+    voiceStockPlaceholder: "उदा. 2 bori chawal 1800 किंवा 10 pack milk 500",
+    voiceStockSpeakBtn: "स्टॉक बोला",
+    voiceStockStopBtn: "माइक थांबवा",
+    voiceStockParseBtn: "स्टॉक तपासा",
+    voiceStockSampleChip1: "2 पोती तांदूळ 1800",
+    voiceStockSampleChip2: "10 पॅक दूध 500",
+    voiceStockConfirmBtn: "स्टॉकमध्ये जोडा",
+    voiceStockCancelBtn: "रद्द करा"
   },
   galla: {
     title: "गल्ला रोख व दिन बंद (EOD)",

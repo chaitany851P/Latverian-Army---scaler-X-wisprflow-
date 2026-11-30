@@ -1067,6 +1067,14 @@ export function CounterBench(props: CounterBenchProps = {}) {
                         onChange={(e) =>
                           updateActiveCart((prev) => ({ ...prev, transcript: e.target.value }))
                         }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            if (activeCart.transcript.trim()) {
+                              void runParse(activeCart.transcript, preset);
+                            }
+                          }
+                        }}
                         placeholder={localeCfg.ui.placeholder}
                         className="min-h-[56px] w-full resize-none rounded-2xl border border-stone-300 bg-[#F7F6F2] px-4 py-3 text-base font-medium text-stone-950 placeholder:text-stone-400 focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/15"
                       />

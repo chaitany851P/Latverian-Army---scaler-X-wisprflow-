@@ -30,6 +30,13 @@ test("counter human test bench generates bill and navigates full workspace route
   await desktopNav.getByRole("link", { name: /स्टॉक/ }).click();
   await expect(page).toHaveURL(/\/inventory$/);
 
+  const voiceStockInput = page.getByLabel(/बोलकर स्टॉक जोड़ें/);
+  await voiceStockInput.fill("2 bori basmati rice 1800");
+  await voiceStockInput.press("Enter");
+  await expect(page.getByRole("button", { name: /स्टॉक में जोड़ें/ })).toBeVisible();
+  await page.getByRole("button", { name: /स्टॉक में जोड़ें/ }).click();
+  await expect(page.getByText(/Restocked in Sandbox/)).toBeVisible();
+
   await desktopNav.getByRole("link", { name: /गल्ला/ }).click();
   await expect(page).toHaveURL(/\/galla$/);
 
@@ -39,9 +46,14 @@ test("counter human test bench generates bill and navigates full workspace route
   await desktopNav.getByRole("link", { name: /काउंटर/ }).click();
   await expect(page).toHaveURL(/\/$/);
 
-  // Switch to English and verify bill generation dialog flow
+  // Switch to English and verify Enter-to-parse + bill generation dialog flow
   await page.getByLabel("App and voice language").selectOption("en");
   await expect(page.getByText(/Draft Card/)).toBeVisible();
+
+  const counterTranscript = page.getByLabel("Voice or typed transcript");
+  await counterTranscript.fill("2 kilo basmati rice");
+  await counterTranscript.press("Enter");
+  await expect(page.getByText(/Basmati Rice/).first()).toBeVisible();
 
   await page.getByRole("button", { name: /Generate Bill/ }).click();
   await expect(page.getByText(/Retail Bill/)).toBeVisible();

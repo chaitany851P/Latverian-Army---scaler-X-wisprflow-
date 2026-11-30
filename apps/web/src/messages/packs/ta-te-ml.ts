@@ -302,7 +302,17 @@ export const TA_LABELS: FeatureLabels = {
     noExpiryMsg: "காலாவதியாகும் பேட்ச் இல்லை.",
     noBinsMsg: "திறந்த டப்பாக்கள் இல்லை.",
     noLowStockMsg: "எல்லா பொருட்களும் போதிய அளவில் உள்ளன.",
-    noDeadStockMsg: "கடந்த 30 நாட்களில் தேங்கிய சரக்கு இல்லை."
+    noDeadStockMsg: "கடந்த 30 நாட்களில் தேங்கிய சரக்கு இல்லை.",
+    voiceStockTitle: "குரலில் சரக்கு சேர்க்கவும் (மூட்டை / பெட்டி / கிலோ)",
+    voiceStockHint: "வந்த சரக்கை பேசவும் அல்லது தட்டச்சு செய்து Enter அழுத்தவும் — உடனடி சரக்கு முன்னோட்டம் காட்டும்.",
+    voiceStockPlaceholder: "எ.கா: 2 bori chawal 1800 அல்லது 10 pack milk 500",
+    voiceStockSpeakBtn: "சரக்கு பேசு",
+    voiceStockStopBtn: "மைக் நிறுத்து",
+    voiceStockParseBtn: "சரக்கு சரிபார்",
+    voiceStockSampleChip1: "2 மூட்டை அரிசி 1800",
+    voiceStockSampleChip2: "10 பாக்கெட் பால் 500",
+    voiceStockConfirmBtn: "சரக்கில் சேர்",
+    voiceStockCancelBtn: "நீக்கு"
   },
   galla: {
     title: "பெட்டி ரொக்கம் & நாள் முடிவு (EOD)",
@@ -664,7 +674,17 @@ export const TE_LABELS: FeatureLabels = {
     noExpiryMsg: "ఎక్స్‌పైరీ దగ్గర ఉన్న బ్యాచ్‌లు లేవు.",
     noBinsMsg: "విడి డబ్బాలు ఇంకా లేవు.",
     noLowStockMsg: "అన్ని వస్తువులు సరిపడా స్టాక్‌లో ఉన్నాయి.",
-    noDeadStockMsg: "గత 30 రోజుల్లో డెడ్ స్టాక్ లేదు."
+    noDeadStockMsg: "గత 30 రోజుల్లో డెడ్ స్టాక్ లేదు.",
+    voiceStockTitle: "వాయిస్‌తో స్టాక్ జోడించండి (బస్తా / పెట్టి / కిలో)",
+    voiceStockHint: "వచ్చిన సరుకు మాట్లాడండి లేదా టైప్ చేసి Enter నొక్కండి — వెంటనే స్టాక్ ప్రివ్యూ కనిపిస్తుంది.",
+    voiceStockPlaceholder: "ఉదా: 2 bori chawal 1800 లేదా 10 pack milk 500",
+    voiceStockSpeakBtn: "స్టాక్ మాట్లాడు",
+    voiceStockStopBtn: "మైక్ ఆపు",
+    voiceStockParseBtn: "స్టాక్ తనిఖీ",
+    voiceStockSampleChip1: "2 బస్తా బియ్యం 1800",
+    voiceStockSampleChip2: "10 ప్యాక్ పాలు 500",
+    voiceStockConfirmBtn: "స్టాక్‌లో జోడించు",
+    voiceStockCancelBtn: "తీసివేయి"
   },
   galla: {
     title: "గల్లా నగదు & రోజు ముగింపు (EOD)",
@@ -1026,7 +1046,17 @@ export const ML_LABELS: FeatureLabels = {
     noExpiryMsg: "എക്സ്പയറി അടുത്ത ബാച്ചുകൾ ഇല്ല.",
     noBinsMsg: "തുറന്ന പാത്രങ്ങൾ ഇതുവരെ ഇല്ല.",
     noLowStockMsg: "എല്ലാ സാധനങ്ങളും ആവശ്യത്തിന് ഉണ്ട്.",
-    noDeadStockMsg: "കഴിഞ്ഞ 30 ദിവസത്തിൽ ഡെഡ് സ്റ്റോക്ക് ഇല്ല."
+    noDeadStockMsg: "കഴിഞ്ഞ 30 ദിവസത്തിൽ ഡെഡ് സ്റ്റോക്ക് ഇല്ല.",
+    voiceStockTitle: "ശബ്ദത്തിലൂടെ സ്റ്റോക്ക് ചേർക്കുക (ചാക്ക് / പെട്ടി / കിലോ)",
+    voiceStockHint: "വന്ന സാധനം പറയുക അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്ത് Enter അമർത്തുക — ഉടൻ സ്റ്റോക്ക് പ്രിവ്യൂ കാണാം.",
+    voiceStockPlaceholder: "ഉദാ: 2 bori chawal 1800 അല്ലെങ്കിൽ 10 pack milk 500",
+    voiceStockSpeakBtn: "സ്റ്റോക്ക് പറയുക",
+    voiceStockStopBtn: "മൈക്ക് നിർത്തുക",
+    voiceStockParseBtn: "സ്റ്റോക്ക് പരിശോധിക്കുക",
+    voiceStockSampleChip1: "2 ചാക്ക് അരി 1800",
+    voiceStockSampleChip2: "10 പാക്ക് പാൽ 500",
+    voiceStockConfirmBtn: "സ്റ്റോക്കിൽ ചേർക്കുക",
+    voiceStockCancelBtn: "മായ്ക്കുക"
   },
   galla: {
     title: "പെട്ടി ക്യാഷ് & ദിനാന്ത്യം (EOD)",

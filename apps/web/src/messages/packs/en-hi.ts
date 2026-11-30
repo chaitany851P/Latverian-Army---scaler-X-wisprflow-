@@ -302,7 +302,17 @@ export const EN_LABELS: FeatureLabels = {
     noExpiryMsg: "No packed batches nearing expiry.",
     noBinsMsg: "No loose bins tracked yet.",
     noLowStockMsg: "All SKUs are above reorder thresholds.",
-    noDeadStockMsg: "No slow-moving dead stock detected in the last 30 days."
+    noDeadStockMsg: "No slow-moving dead stock detected in the last 30 days.",
+    voiceStockTitle: "Voice Add Stock (Bori / Peti / Kg)",
+    voiceStockHint: "Speak or type incoming stock and press Enter to preview & add immediately.",
+    voiceStockPlaceholder: "e.g. 2 bori basmati rice 1800 or 10 pack milk 500",
+    voiceStockSpeakBtn: "Speak Stock",
+    voiceStockStopBtn: "Stop Mic",
+    voiceStockParseBtn: "Parse Stock",
+    voiceStockSampleChip1: "2 bori chawal 1800",
+    voiceStockSampleChip2: "10 pack milk 500",
+    voiceStockConfirmBtn: "Confirm & Add to Stock",
+    voiceStockCancelBtn: "Clear"
   },
   galla: {
     title: "Galla Cash & EOD Closing",
@@ -664,7 +674,17 @@ export const HI_LABELS: FeatureLabels = {
     noExpiryMsg: "कोई भी पैक बैच जल्द एक्सपायर नहीं हो रहा है।",
     noBinsMsg: "अभी कोई खुला डिब्बा ट्रैक नहीं है।",
     noLowStockMsg: "सभी आइटम पर्याप्त स्टॉक में हैं।",
-    noDeadStockMsg: "पिछले 30 दिनों में कोई फंसा स्टॉक नहीं मिला।"
+    noDeadStockMsg: "पिछले 30 दिनों में कोई फंसा स्टॉक नहीं मिला।",
+    voiceStockTitle: "बोलकर स्टॉक जोड़ें (बोरी / पेटी / किलो)",
+    voiceStockHint: "आया हुआ माल बोलें या लिखकर Enter दबाएं — तुरंत स्टॉक में जोड़ने का प्रीव्यू दिखेगा।",
+    voiceStockPlaceholder: "जैसे: 2 bori chawal 1800 या 10 pack doodh 500",
+    voiceStockSpeakBtn: "स्टॉक बोलें",
+    voiceStockStopBtn: "माइक रोकें",
+    voiceStockParseBtn: "स्टॉक जांचें",
+    voiceStockSampleChip1: "2 बोरी चावल 1800",
+    voiceStockSampleChip2: "10 पैक दूध 500",
+    voiceStockConfirmBtn: "स्टॉक में जोड़ें",
+    voiceStockCancelBtn: "हटाएं"
   },
   galla: {
     title: "गल्ला कैश और दिन बंद (EOD)",

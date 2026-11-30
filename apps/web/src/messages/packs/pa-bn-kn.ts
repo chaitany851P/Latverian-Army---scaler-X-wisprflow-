@@ -302,7 +302,17 @@ export const PA_LABELS: FeatureLabels = {
     noExpiryMsg: "ਕੋਈ ਬੈਚ ਐਕਸਪਾਇਰੀ ਦੇ ਨੇੜੇ ਨਹੀਂ।",
     noBinsMsg: "ਹਾਲੇ ਕੋਈ ਖੁੱਲ੍ਹਾ ਡੱਬਾ ਨਹੀਂ।",
     noLowStockMsg: "ਸਾਰੇ ਆਈਟਮ ਪੂਰੇ ਸਟਾਕ ਵਿੱਚ ਹਨ।",
-    noDeadStockMsg: "ਪਿਛਲੇ 30 ਦਿਨਾਂ ਵਿੱਚ ਕੋਈ ਡੈੱਡ ਸਟਾਕ ਨਹੀਂ।"
+    noDeadStockMsg: "ਪਿਛਲੇ 30 ਦਿਨਾਂ ਵਿੱਚ ਕੋਈ ਡੈੱਡ ਸਟਾਕ ਨਹੀਂ।",
+    voiceStockTitle: "ਬੋਲ ਕੇ ਸਟਾਕ ਜੋੜੋ (ਬੋਰੀ / ਪੇਟੀ / ਕਿਲੋ)",
+    voiceStockHint: "ਆਇਆ ਮਾਲ ਬੋਲੋ ਜਾਂ ਲਿਖ ਕੇ Enter ਦਬਾਓ — ਤੁਰੰਤ ਸਟਾਕ ਵਿੱਚ ਜੋੜਨ ਲਈ ਪ੍ਰੀਵਿਊ ਦਿਖੇਗਾ।",
+    voiceStockPlaceholder: "ਜਿਵੇਂ: 2 bori chawal 1800 ਜਾਂ 10 pack milk 500",
+    voiceStockSpeakBtn: "ਸਟਾਕ ਬੋਲੋ",
+    voiceStockStopBtn: "ਮਾਈਕ ਰੋਕੋ",
+    voiceStockParseBtn: "ਸਟਾਕ ਜਾਂਚੋ",
+    voiceStockSampleChip1: "2 ਬੋਰੀ ਚਾਵਲ 1800",
+    voiceStockSampleChip2: "10 ਪੈਕ ਦੁੱਧ 500",
+    voiceStockConfirmBtn: "ਸਟਾਕ ਵਿੱਚ ਜੋੜੋ",
+    voiceStockCancelBtn: "ਹਟਾਓ"
   },
   galla: {
     title: "ਗੱਲਾ ਨਕਦੀ ਤੇ ਦਿਨ ਬੰਦ (EOD)",
@@ -664,7 +674,17 @@ export const BN_LABELS: FeatureLabels = {
     noExpiryMsg: "মেয়াদ শেষ হওয়ার কাছাকাছি ব্যাচ নেই।",
     noBinsMsg: "কোনো খোলা পাত্র নেই।",
     noLowStockMsg: "সব পণ্য পর্যাপ্ত স্টকে আছে।",
-    noDeadStockMsg: "গত ৩০ দিনে কোনো ডেড স্টক নেই।"
+    noDeadStockMsg: "গত ৩০ দিনে কোনো ডেড স্টক নেই।",
+    voiceStockTitle: "বলে স্টক যোগ করুন (বস্তা / পেটি / কেজি)",
+    voiceStockHint: "আসা মাল বলুন বা লিখে Enter চাপুন — সঙ্গে সঙ্গে স্টকে যোগ করার প্রিভিউ দেখাবে।",
+    voiceStockPlaceholder: "যেমন: 2 bori chawal 1800 বা 10 pack milk 500",
+    voiceStockSpeakBtn: "স্টক বলুন",
+    voiceStockStopBtn: "মাইক থামান",
+    voiceStockParseBtn: "স্টক যাচাই",
+    voiceStockSampleChip1: "২ বস্তা চাল ১৮০০",
+    voiceStockSampleChip2: "১০ প্যাক দুধ ৫০০",
+    voiceStockConfirmBtn: "স্টকে যোগ করুন",
+    voiceStockCancelBtn: "মুছুন"
   },
   galla: {
     title: "গাল্লা ক্যাশ ও দিন শেষ (EOD)",
@@ -1026,7 +1046,17 @@ export const KN_LABELS: FeatureLabels = {
     noExpiryMsg: "ಎಕ್ಸ್‌ಪೈರಿ ಸಮೀಪ ಬ್ಯಾಚ್ ಇಲ್ಲ.",
     noBinsMsg: "ಬಿಡಿ ಡಬ್ಬಿಗಳು ಇನ್ನೂ ಇಲ್ಲ.",
     noLowStockMsg: "ಎಲ್ಲಾ ವಸ್ತುಗಳು ಸಾಕಷ್ಟು ಸ್ಟಾಕ್‌ನಲ್ಲಿವೆ.",
-    noDeadStockMsg: "ಕಳೆದ 30 ದಿನಗಳಲ್ಲಿ ಡೆಡ್ ಸ್ಟಾಕ್ ಇಲ್ಲ."
+    noDeadStockMsg: "ಕಳೆದ 30 ದಿನಗಳಲ್ಲಿ ಡೆಡ್ ಸ್ಟಾಕ್ ಇಲ್ಲ.",
+    voiceStockTitle: "ಧ್ವನಿಯಿಂದ ಸ್ಟಾಕ್ ಸೇರಿಸಿ (ಚೀಲ / ಪೆಟ್ಟಿಗೆ / ಕೆಜಿ)",
+    voiceStockHint: "ಬಂದ ಸರಕನ್ನು ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ Enter ಒತ್ತಿ — ತಕ್ಷಣ ಸ್ಟಾಕ್ ಪ್ರಿವ್ಯೂ ತೋರಿಸುತ್ತದೆ.",
+    voiceStockPlaceholder: "ಉದಾ: 2 bori chawal 1800 ಅಥವಾ 10 pack milk 500",
+    voiceStockSpeakBtn: "ಸ್ಟಾಕ್ ಹೇಳಿ",
+    voiceStockStopBtn: "ಮೈಕ್ ನಿಲ್ಲಿಸಿ",
+    voiceStockParseBtn: "ಸ್ಟಾಕ್ ಪರಿಶೀಲಿಸಿ",
+    voiceStockSampleChip1: "2 ಚೀಲ ಅಕ್ಕಿ 1800",
+    voiceStockSampleChip2: "10 ಪ್ಯಾಕ್ ಹಾಲು 500",
+    voiceStockConfirmBtn: "ಸ್ಟಾಕ್‌ಗೆ ಸೇರಿಸಿ",
+    voiceStockCancelBtn: "ತೆರವುಗೊಳಿಸಿ"
   },
   galla: {
     title: "ಗಲ್ಲಾ ನಗದು ಮತ್ತು ದಿನಾಂತ್ಯ (EOD)",

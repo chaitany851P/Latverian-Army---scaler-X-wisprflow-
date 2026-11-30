@@ -41,6 +41,7 @@ import {
 import { enqueueNonSaleMutation } from "../../lib/store-cache-db";
 import { getFeatureLabels } from "../../messages/feature-translations";
 import type { AppLocale } from "../../messages/translations";
+import { VoiceStockCard } from "./voice-stock-card";
 
 interface InventoryTabProps {
   locale: AppLocale;
@@ -348,6 +349,70 @@ export function InventoryTab({
     setNotice(`Queued seasonal toggle for ${canonicalName}.`);
   };
 
+  const persistPurchaseRequest = async (
+    req: CreatePurchaseRequest,
+    summaryLabel: string
+  ): Promise<boolean> => {
+    setErrorMsg(null);
+    setNotice(null);
+
+    if (!isAuthenticated || !shopId) {
+      setOverview((prev) => ({
+        ...prev,
+        looseBins: prev.looseBins.map((bin) => {
+          const added = req.items.find(
+            (it) => it.productId === bin.productId || it.skuCode === bin.productId
+          );
+          if (!added) return bin;
+          const prod = products.find((p) => p.id === bin.productId);
+          const baseAdd = prod
+            ? added.qtyPurchaseUnits * Math.max(1, prod.conversionFactorBase)
+            : added.qtyPurchaseUnits >= 100
+              ? added.qtyPurchaseUnits
+              : added.qtyPurchaseUnits * 1000;
+          return { ...bin, qtyRemainingBase: bin.qtyRemainingBase + Math.round(baseAdd) };
+        }),
+        lowStockReorder: prev.lowStockReorder.filter(
+          (row) =>
+            !req.items.some((it) => it.productId === row.productId || it.skuCode === row.productId)
+        )
+      }));
+      setNotice(`Restocked in Sandbox: ${summaryLabel}.`);
+      return true;
+    }
+
+    if (isOnline) {
+      try {
+        await createPurchase(req);
+        await loadInventory();
+        await onDataChanged?.();
+        setNotice(`Restocked: ${summaryLabel}.`);
+        return true;
+      } catch (err) {
+        if (
+          err instanceof ApiError &&
+          (err.status === 400 || err.status === 401 || err.status === 409 || err.status === 422)
+        ) {
+          setErrorMsg(err.message);
+          return false;
+        }
+      }
+    }
+
+    await enqueueNonSaleMutation({
+      shopId,
+      idempotencyKey: req.idempotencyKey,
+      kind: "CREATE_PURCHASE",
+      endpoint: "/api/v1/inventory/purchase",
+      method: "POST",
+      label: `Purchase: ${summaryLabel}`,
+      payload: { ...req, source: "OFFLINE_SYNC" } as unknown as Record<string, unknown>
+    });
+    await onDataChanged?.();
+    setNotice(`Queued for offline sync: ${summaryLabel}.`);
+    return true;
+  };
+
   const handleSubmitPurchase = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -421,50 +486,20 @@ export function InventoryTab({
 
     setIsSavingPurchase(true);
     try {
-      if (!isAuthenticated || !shopId) {
+      const ok = await persistPurchaseRequest(
+        req,
+        `${chosenProd?.canonicalName ?? trimmedCustom} (${qty} units)`
+      );
+      if (ok) {
         setPurchaseOpen(false);
-        setNotice(
-          `Logged Sandbox Purchase: ${chosenProd?.canonicalName ?? trimmedCustom} x ${qty}.`
-        );
-        return;
       }
-
-      if (isOnline) {
-        try {
-          await createPurchase(req);
-          setPurchaseOpen(false);
-          await loadInventory();
-          await onDataChanged?.();
-          setNotice(
-            `Restocked ${chosenProd?.canonicalName ?? trimmedCustom} (${qty} units).`
-          );
-          return;
-        } catch (err) {
-          if (
-            err instanceof ApiError &&
-            (err.status === 400 || err.status === 401 || err.status === 409 || err.status === 422)
-          ) {
-            setErrorMsg(err.message);
-            return;
-          }
-        }
-      }
-
-      await enqueueNonSaleMutation({
-        shopId,
-        idempotencyKey: purchaseKey,
-        kind: "CREATE_PURCHASE",
-        endpoint: "/api/v1/inventory/purchase",
-        method: "POST",
-        label: `Purchase: ${chosenProd?.canonicalName ?? trimmedCustom} x ${qty}`,
-        payload: { ...req, source: "OFFLINE_SYNC" } as unknown as Record<string, unknown>
-      });
-      setPurchaseOpen(false);
-      await onDataChanged?.();
-      setNotice("Purchase restock queued for offline sync.");
     } finally {
       setIsSavingPurchase(false);
     }
+  };
+
+  const handleVoicePurchaseConfirm = async (req: CreatePurchaseRequest, summaryLabel: string) => {
+    await persistPurchaseRequest(req, summaryLabel);
   };
 
   const renderExpiryBadge = (
@@ -584,6 +619,14 @@ export function InventoryTab({
           <span>{errorMsg}</span>
         </div>
       ) : null}
+
+      <VoiceStockCard
+        locale={locale}
+        preset={preset}
+        products={products}
+        isAuthenticated={isAuthenticated}
+        onConfirmPurchase={handleVoicePurchaseConfirm}
+      />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* 1. Near-Expiry FEFO Batches */}

@@ -274,6 +274,16 @@ export interface FeatureLabels {
     noBinsMsg: string;
     noLowStockMsg: string;
     noDeadStockMsg: string;
+    voiceStockTitle: string;
+    voiceStockHint: string;
+    voiceStockPlaceholder: string;
+    voiceStockSpeakBtn: string;
+    voiceStockStopBtn: string;
+    voiceStockParseBtn: string;
+    voiceStockSampleChip1: string;
+    voiceStockSampleChip2: string;
+    voiceStockConfirmBtn: string;
+    voiceStockCancelBtn: string;
   };
   galla: {
     title: string;
