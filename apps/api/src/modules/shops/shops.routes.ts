@@ -490,6 +490,12 @@ export async function registerShopsRoutes(app: FastifyInstance, deps: ShopsRoute
       }
       const raw = String((request.query as { slug?: string }).slug ?? "").trim();
       const normalized = normalizeShopSlug(raw);
+      if (normalized.length < 2) {
+        return reply.status(200).send({
+          slug: normalized,
+          available: false
+        });
+      }
       const found = await withSystemScope(deps.dbHandle.db, async (tx) => {
         const [row] = await tx
           .select({ id: shops.id })

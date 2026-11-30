@@ -5,7 +5,8 @@ import swagger from "@fastify/swagger";
 import scalarApiReference from "@scalar/fastify-api-reference";
 import { createDb } from "@voicekhata/db";
 import { HealthResponseSchema } from "@voicekhata/shared";
-import Fastify from "fastify";
+import Fastify, { type FastifyError } from "fastify";
+import { classifyDbInfraError } from "./lib/shop-math.js";
 import { createAiService } from "./modules/ai/ai-service.js";
 import { registerAiRoutes } from "./modules/ai/ai.routes.js";
 import { registerAnalyticsRoutes } from "./modules/analytics/analytics.routes.js";
@@ -60,11 +61,34 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await app.register(swagger, {
     openapi: {
       info: {
-        title: "MunimJi API & Sandbox Playground",
-        description: "Interactive OpenAPI tester for MunimJi voice billing, catalog presets, and health endpoints.",
+        title: "M.U.N.I.M.J.I. API & Sandbox Playground",
+        description: "Interactive OpenAPI tester for M.U.N.I.M.J.I. voice billing, catalog presets, and health endpoints.",
         version: "0.1.0"
       }
     }
+  });
+
+  app.setErrorHandler((err: FastifyError, request, reply) => {
+    const infra = classifyDbInfraError(err);
+    if (infra) {
+      request.log.error({ err, code: infra.code }, infra.message);
+      void reply.status(infra.statusCode).send({
+        error: infra.message,
+        code: infra.code
+      });
+      return;
+    }
+    const statusCode =
+      typeof err.statusCode === "number" && err.statusCode >= 400 && err.statusCode < 600
+        ? err.statusCode
+        : 500;
+    if (statusCode >= 500) {
+      request.log.error({ err }, "Unhandled server error");
+    }
+    void reply.status(statusCode).send({
+      error: statusCode >= 500 ? "Internal server error" : err.message,
+      code: err.code ?? (statusCode >= 500 ? "INTERNAL_ERROR" : "BAD_REQUEST")
+    });
   });
 
   await app.register(scalarApiReference, {

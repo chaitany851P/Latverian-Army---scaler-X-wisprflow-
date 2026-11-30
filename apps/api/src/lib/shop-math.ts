@@ -54,6 +54,67 @@ export function extractPgErrorCode(err: unknown): string | null {
     if (typeof causeCode === "string") {
       return causeCode;
     }
+    const nested = (cause as { errors?: unknown }).errors;
+    if (Array.isArray(nested)) {
+      for (const item of nested) {
+        const itemCode = extractPgErrorCode(item);
+        if (itemCode) return itemCode;
+      }
+    }
+  }
+  const errors = (err as { errors?: unknown }).errors;
+  if (Array.isArray(errors)) {
+    for (const item of errors) {
+      const itemCode = extractPgErrorCode(item);
+      if (itemCode) return itemCode;
+    }
+  }
+  return null;
+}
+
+export interface DbInfraErrorInfo {
+  statusCode: 503;
+  code: "DB_AUTH_FAILED" | "DB_NOT_FOUND" | "DB_SCHEMA_OUTDATED" | "DB_UNAVAILABLE";
+  message: string;
+}
+
+export function classifyDbInfraError(err: unknown): DbInfraErrorInfo | null {
+  const code = extractPgErrorCode(err);
+  const msg = err instanceof Error ? err.message : "";
+  if (code === "28P01" || code === "28000" || /password authentication failed/i.test(msg)) {
+    return {
+      statusCode: 503,
+      code: "DB_AUTH_FAILED",
+      message: "PostgreSQL authentication failed for DATABASE_URL. Verify local Postgres credentials in .env and restart the API."
+    };
+  }
+  if (code === "3D000") {
+    return {
+      statusCode: 503,
+      code: "DB_NOT_FOUND",
+      message: "Target PostgreSQL database does not exist. Create it and run npm run db:migrate."
+    };
+  }
+  if (code === "42P01" || code === "42703") {
+    return {
+      statusCode: 503,
+      code: "DB_SCHEMA_OUTDATED",
+      message: "Database tables or columns are missing. Run npm run db:migrate."
+    };
+  }
+  if (
+    code === "ECONNREFUSED" ||
+    code === "ENOTFOUND" ||
+    code === "ETIMEDOUT" ||
+    code === "08001" ||
+    code === "08006" ||
+    code === "57P03"
+  ) {
+    return {
+      statusCode: 503,
+      code: "DB_UNAVAILABLE",
+      message: "PostgreSQL database is unreachable. Ensure PostgreSQL is running and DATABASE_URL is configured."
+    };
   }
   return null;
 }

@@ -40,6 +40,7 @@ export function SignupView() {
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [dbUnavailableMsg, setDbUnavailableMsg] = useState<string | null>(null);
   const [createdPreviewUrl, setCreatedPreviewUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -48,23 +49,37 @@ export function SignupView() {
     }
   }, [activeShop, createdPreviewUrl, isHydrated, router]);
 
-  if (isHydrated && activeShop && !createdPreviewUrl) {
-    return <div className="min-h-screen bg-[#F7F6F2]" />;
-  }
-
   useEffect(() => {
-    const clean = slug.trim();
-    if (clean.length < 2) {
+    const clean = slug.trim().replace(/^-+|-+$/g, "");
+    if (clean.length < 2 || dbUnavailableMsg !== null) {
       setSlugStatus("idle");
       return;
     }
+    let cancelled = false;
     const timer = setTimeout(() => {
       void checkShopSlug(clean)
-        .then((res) => setSlugStatus(res.available ? "available" : "taken"))
-        .catch(() => setSlugStatus("idle"));
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [slug]);
+        .then((res) => {
+          if (!cancelled) {
+            setSlugStatus(res.available ? "available" : "taken");
+          }
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          setSlugStatus("idle");
+          if (err instanceof ApiError && (err.status >= 500 || err.code.startsWith("DB_"))) {
+            setDbUnavailableMsg(err.message);
+          }
+        });
+    }, 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [dbUnavailableMsg, slug]);
+
+  if (isHydrated && activeShop && !createdPreviewUrl) {
+    return <div className="min-h-screen bg-[#F7F6F2]" />;
+  }
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -166,12 +181,12 @@ export function SignupView() {
               <p className="mt-1 text-sm text-stone-600">{ent.auth.signupSubtitle}</p>
             </div>
 
-            {errorMsg ? (
+            {errorMsg || dbUnavailableMsg ? (
               <div
                 role="alert"
                 className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"
               >
-                {errorMsg}
+                {errorMsg ?? dbUnavailableMsg}
               </div>
             ) : null}
 

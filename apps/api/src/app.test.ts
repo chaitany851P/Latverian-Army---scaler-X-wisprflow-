@@ -134,6 +134,13 @@ describe("API health, OpenAPI playground, and voice sandbox endpoints", () => {
       if (parsed.success) {
         expect(parsed.data.status).toBe("degraded");
       }
+
+      const checkSlugRes = await failingApp.inject({
+        method: "GET",
+        url: "/api/v1/shops/check-slug?slug=patel"
+      });
+      expect(checkSlugRes.statusCode).toBe(503);
+      expect((checkSlugRes.json() as { code: string }).code).toMatch(/^DB_/);
     } finally {
       await failingApp.close();
       if (previousDbUrl === undefined) {

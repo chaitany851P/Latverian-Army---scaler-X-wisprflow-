@@ -137,7 +137,7 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
     },
     async (request, reply) => {
       let rawInput: unknown = request.body;
-      if (request.isMultipart()) {
+      if (typeof request.isMultipart === "function" && request.isMultipart()) {
         const fields: Record<string, unknown> = {};
         let fileBuffer: Buffer | null = null;
         let fileMime = "audio/webm";
