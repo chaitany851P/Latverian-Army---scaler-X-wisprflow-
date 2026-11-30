@@ -619,9 +619,9 @@ export function KhataTab({
           <p className="mt-0.5 text-sm text-stone-600">
             {isAuthenticated
               ? isOnline
-                ? "Live PostgreSQL ledger & risk tiers"
-                : "Offline cache — payments queue safely"
-              : "Local Sandbox Khata preview"}
+                ? labels.khata.subtitleLive
+                : labels.khata.subtitleOffline
+              : labels.khata.subtitleSandbox}
           </p>
         </div>
 
@@ -638,7 +638,7 @@ export function KhataTab({
                 className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
                 aria-hidden="true"
               />
-              Refresh
+              {labels.common.refresh}
             </Button>
           ) : null}
           <Button
@@ -685,13 +685,13 @@ export function KhataTab({
           <div className="mt-1.5 flex items-baseline gap-2.5">
             <p className="vk-mono-num text-2xl font-extrabold text-red-600">{redCount}</p>
             <span className="vk-mono-num text-xs font-semibold text-amber-700">
-              + {amberCount} Amber watch
+              + {amberCount} {labels.khata.amberWatchSuffix}
             </span>
           </div>
         </div>
         <div className="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-[0_1px_4px_rgba(28,25,23,0.03)]">
           <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-            Total Khata Accounts
+            {labels.khata.totalAccounts}
           </p>
           <p className="vk-mono-num mt-1.5 text-2xl font-extrabold text-emerald-700">
             {customers.length}
@@ -760,8 +760,8 @@ export function KhataTab({
                     <RiskBadge tier={cust.riskTier} locale={locale} />
                   </div>
                   <p className="vk-mono-num text-xs text-stone-500">
-                    {cust.phone ? cust.phone : "No phone"}
-                    {cust.oldestDueDate ? ` · Due ${cust.oldestDueDate}` : ""}
+                    {cust.phone ? cust.phone : labels.khata.noPhone}
+                    {cust.oldestDueDate ? ` · ${labels.khata.duePrefix} ${cust.oldestDueDate}` : ""}
                   </p>
                   {cust.creditLimitPaise > 0 ? (
                     <div className="flex max-w-xs items-center gap-2">
@@ -793,7 +793,7 @@ export function KhataTab({
                     ₹{formatPaiseAsRupees(cust.balancePaise)}
                   </p>
                   <p className="text-xs font-medium text-stone-500">
-                    Limit ₹{formatPaiseAsRupees(cust.creditLimitPaise)}
+                    {labels.khata.limitPrefix} ₹{formatPaiseAsRupees(cust.creditLimitPaise)}
                   </p>
                 </div>
               </button>
@@ -843,7 +843,9 @@ export function KhataTab({
               </label>
 
               <label className="block space-y-1">
-                <span className="text-sm font-semibold text-stone-800">Preferred Lang</span>
+                <span className="text-sm font-semibold text-stone-800">
+                  {labels.common.preferredLang}
+                </span>
                 <select
                   value={newLang}
                   onChange={(e) => setNewLang(LocaleCodeSchema.parse(e.target.value))}

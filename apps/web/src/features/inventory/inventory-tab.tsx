@@ -475,7 +475,7 @@ export function InventoryTab({
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-900">
           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-          EXPIRED ({daysLeft}d)
+          {labels.inventory.expiredBadge} ({daysLeft}{labels.common.daysShort})
         </span>
       );
     }
@@ -483,14 +483,14 @@ export function InventoryTab({
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-          CRITICAL ({daysLeft}d left)
+          {labels.inventory.criticalBadge} ({daysLeft}{labels.common.daysShort} {labels.inventory.leftSuffix})
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-800">
         <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-        WATCH ({daysLeft}d left)
+        {labels.inventory.watchBadge} ({daysLeft}{labels.common.daysShort} {labels.inventory.leftSuffix})
       </span>
     );
   };
@@ -518,7 +518,7 @@ export function InventoryTab({
                 className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
                 aria-hidden="true"
               />
-              Refresh
+              {labels.common.refresh}
             </Button>
           ) : null}
           <Button
@@ -536,7 +536,7 @@ export function InventoryTab({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-            FEFO Expiry Watch
+            {labels.inventory.expiryWatchKpi}
           </p>
           <p className="vk-mono-num mt-1 text-2xl font-extrabold text-amber-700">
             {overview.expiryAtRisk.length}
@@ -544,7 +544,7 @@ export function InventoryTab({
         </div>
         <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-            Loose Bins Tracked
+            {labels.inventory.looseBinsKpi}
           </p>
           <p className="vk-mono-num mt-1 text-2xl font-extrabold text-emerald-700">
             {overview.looseBins.length}
@@ -552,7 +552,7 @@ export function InventoryTab({
         </div>
         <div className="rounded-2xl border border-stone-200/90 bg-white p-4">
           <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-            Low Stock Reorders
+            {labels.inventory.reorderKpi}
           </p>
           <p className="vk-mono-num mt-1 text-2xl font-extrabold text-stone-950">
             {overview.lowStockReorder.length}
@@ -599,7 +599,7 @@ export function InventoryTab({
 
           {overview.expiryAtRisk.length === 0 ? (
             <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
-              No packed batches nearing expiry.
+              {labels.inventory.noExpiryMsg}
             </p>
           ) : (
             <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
@@ -616,8 +616,8 @@ export function InventoryTab({
                       {renderExpiryBadge(batch.severity, batch.daysLeft)}
                     </div>
                     <p className="vk-mono-num text-xs text-stone-500">
-                      {batch.batchNo ? `Batch ${batch.batchNo} · ` : ""}
-                      Exp: {batch.expiryDate} · Left: {batch.qtyRemainingBase} {batch.unitLabel}
+                      {batch.batchNo ? `${batch.batchNo} · ` : ""}
+                      {batch.expiryDate} · {batch.qtyRemainingBase} {batch.unitLabel}
                     </p>
                   </div>
                 </div>
@@ -637,7 +637,7 @@ export function InventoryTab({
 
           {overview.looseBins.length === 0 ? (
             <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
-              No loose bins tracked yet.
+              {labels.inventory.noBinsMsg}
             </p>
           ) : (
             <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
@@ -661,12 +661,12 @@ export function InventoryTab({
                         {bin.isStale ? (
                           <span className="vk-mono-num inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-900">
                             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                            STALE ({bin.daysSinceEmptied}d/{bin.freshnessWindowDays}d)
+                            {labels.inventory.staleBadge} ({bin.daysSinceEmptied}{labels.common.daysShort}/{bin.freshnessWindowDays}{labels.common.daysShort})
                           </span>
                         ) : (
                           <span className="vk-mono-num inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
                             <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                            FRESH ({bin.daysSinceEmptied}d/{bin.freshnessWindowDays}d)
+                            {labels.inventory.freshBadge} ({bin.daysSinceEmptied}{labels.common.daysShort}/{bin.freshnessWindowDays}{labels.common.daysShort})
                           </span>
                         )}
                       </div>
@@ -680,7 +680,7 @@ export function InventoryTab({
                           />
                         </div>
                         <span className="vk-mono-num text-[11px] text-stone-500">
-                          {bin.qtyRemainingBase} base
+                          {bin.qtyRemainingBase}
                         </span>
                       </div>
                     </div>
@@ -713,7 +713,7 @@ export function InventoryTab({
 
           {overview.lowStockReorder.length === 0 ? (
             <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
-              All SKUs are above reorder thresholds.
+              {labels.inventory.noLowStockMsg}
             </p>
           ) : (
             <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
@@ -734,16 +734,19 @@ export function InventoryTab({
                             : "bg-stone-100 text-stone-700"
                         }`}
                       >
-                        {row.mode === "VELOCITY_14D" ? "14D Velocity" : "Cold-Start Min"}
+                        {row.mode === "VELOCITY_14D"
+                          ? labels.inventory.velocityBadge
+                          : labels.inventory.coldStartBadge}
                       </span>
                     </div>
                     <p className="vk-mono-num text-xs text-stone-500">
-                      Available: {row.availableQtyBase} · Threshold: {row.thresholdBase}
+                      {labels.inventory.availableLabel}: {row.availableQtyBase} ·{" "}
+                      {labels.inventory.thresholdLabel}: {row.thresholdBase}
                     </p>
                   </div>
 
                   <span className="vk-mono-num rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-900">
-                    Order +{row.suggestedOrderBase} {row.unitLabel}
+                    {labels.inventory.orderPrefix}{row.suggestedOrderBase} {row.unitLabel}
                   </span>
                 </div>
               ))}
@@ -761,13 +764,13 @@ export function InventoryTab({
               </h3>
             </div>
             <span className="vk-mono-num rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900">
-              ₹{formatPaiseAsRupees(overview.totalDeadStockCapitalPaise)} locked
+              ₹{formatPaiseAsRupees(overview.totalDeadStockCapitalPaise)} {labels.inventory.lockedSuffix}
             </span>
           </div>
 
           {overview.deadStock.length === 0 ? (
             <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-4 text-sm text-stone-500">
-              No slow-moving dead stock detected in the last 30 days.
+              {labels.inventory.noDeadStockMsg}
             </p>
           ) : (
             <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
@@ -784,7 +787,7 @@ export function InventoryTab({
                       {item.isSeasonal ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
                           <Sparkles className="h-3 w-3" aria-hidden="true" />
-                          Seasonal
+                          {labels.inventory.seasonalLabel}
                           {item.seasonalSnoozedUntil
                             ? ` (${item.seasonalSnoozedUntil.slice(0, 10)})`
                             : ""}
@@ -792,8 +795,7 @@ export function InventoryTab({
                       ) : null}
                     </div>
                     <p className="vk-mono-num text-xs text-stone-500">
-                      Qty: {item.availableQtyBase} base · Locked: ₹
-                      {formatPaiseAsRupees(item.lockedCapitalPaise)}
+                      {item.availableQtyBase} · ₹{formatPaiseAsRupees(item.lockedCapitalPaise)}
                     </p>
                   </div>
 
@@ -810,7 +812,9 @@ export function InventoryTab({
                     }
                     className="min-h-[40px] px-3 text-xs"
                   >
-                    {item.isSeasonal ? "Unsnooze" : `${labels.inventory.seasonalLabel} (30d)`}
+                    {item.isSeasonal
+                      ? labels.inventory.unsnoozeLabel
+                      : `${labels.inventory.seasonalLabel} ${labels.inventory.snooze30dSuffix}`}
                   </Button>
                 </div>
               ))}

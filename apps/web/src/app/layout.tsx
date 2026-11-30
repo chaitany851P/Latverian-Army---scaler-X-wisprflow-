@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
+import { WorkspaceShell } from "../features/shell/shop-workspace";
+import { WorkspaceProvider } from "../features/shell/workspace-provider";
 import { enMessages } from "../messages/en";
 import "./globals.css";
 
@@ -41,7 +43,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         suppressHydrationWarning
       >
         <NextIntlClientProvider locale="en" messages={enMessages}>
-          {children}
+          <WorkspaceProvider>
+            <WorkspaceShell>{children}</WorkspaceShell>
+          </WorkspaceProvider>
         </NextIntlClientProvider>
       </body>
     </html>

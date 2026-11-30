@@ -249,28 +249,28 @@ export function CopilotTab({
         return (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900">
             <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-            PRICE ADVISORY
+            {labels.copilot.typePriceAdvisory}
           </span>
         );
       case "EXPIRY_CLEARANCE":
         return (
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
             <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
-            EXPIRY CLEARANCE
+            {labels.copilot.typeExpiryClearance}
           </span>
         );
       case "RESTOCK_PO":
         return (
           <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-900">
             <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-            RESTOCK PO
+            {labels.copilot.typeRestockPo}
           </span>
         );
       case "OVERDUE_UDHAAR":
         return (
           <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-900">
             <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-            OVERDUE UDHAAR
+            {labels.copilot.typeOverdueUdhaar}
           </span>
         );
     }
@@ -279,26 +279,38 @@ export function CopilotTab({
   const renderStatusBadge = (status: CopilotAction["status"]) => {
     switch (status) {
       case "EXECUTED":
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900">
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {labels.copilot.statusExecuted}
+          </span>
+        );
       case "APPROVED":
         return (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900">
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {status}
+            {labels.copilot.statusApproved}
           </span>
         );
       case "DISMISSED":
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700">
+            <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            {labels.copilot.statusDismissed}
+          </span>
+        );
       case "EXPIRED":
         return (
           <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700">
             <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            {status}
+            {labels.copilot.statusExpired}
           </span>
         );
       default:
         return (
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            PENDING
+            {labels.copilot.statusPending}
           </span>
         );
     }
@@ -326,7 +338,8 @@ export function CopilotTab({
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="vk-mono-num rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-700">
-            {labels.copilot.runDateLabel}: {daily.runDate} · {pendingCount} pending
+            {labels.copilot.runDateLabel}: {daily.runDate} · {pendingCount}{" "}
+            {labels.copilot.pendingSuffix}
           </span>
           {isAuthenticated ? (
             <Button
@@ -340,7 +353,7 @@ export function CopilotTab({
                 className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
                 aria-hidden="true"
               />
-              Refresh
+              {labels.common.refresh}
             </Button>
           ) : null}
         </div>
@@ -440,7 +453,7 @@ export function CopilotTab({
                     <div className="vk-mono-num flex flex-wrap gap-4 rounded-xl border border-stone-200/80 bg-[#F7F6F2] px-3.5 py-2.5 text-xs text-stone-700">
                       {currentPaise !== null ? (
                         <span>
-                          Current:{" "}
+                          {labels.copilot.currentLabel}:{" "}
                           <strong className="text-stone-950">
                             ₹{formatPaiseAsRupees(currentPaise)}
                           </strong>
@@ -448,7 +461,7 @@ export function CopilotTab({
                       ) : null}
                       {suggestedPaise !== null ? (
                         <span>
-                          Suggested:{" "}
+                          {labels.copilot.suggestedLabel}:{" "}
                           <strong className="text-emerald-700">
                             ₹{formatPaiseAsRupees(suggestedPaise)}
                           </strong>
@@ -491,7 +504,7 @@ export function CopilotTab({
                       className="min-h-[44px] flex-1 px-4 text-sm"
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      {isBusy ? "Applying..." : labels.copilot.approveApply}
+                      {isBusy ? labels.copilot.applying : labels.copilot.approveApply}
                     </Button>
                     <Button
                       type="button"

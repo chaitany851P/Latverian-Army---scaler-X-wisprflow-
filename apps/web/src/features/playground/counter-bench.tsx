@@ -12,8 +12,9 @@ import {
   type SeedCustomer,
   type StorePreset
 } from "@voicekhata/shared";
-import { AlertTriangle, CheckCircle2, Database, ExternalLink, FileText, Languages, Mic, MicOff, Plus, QrCode, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Database, ExternalLink, FileText, Languages, MessageSquareText, Mic, MicOff, Plus, QrCode, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../components/ui/button";
 import {
@@ -28,6 +29,7 @@ import { buildGeneratedBill, getMonthEndIsoDate, type GeneratedBill } from "../.
 import { offlineCounterDb, type HoldCartState, type OfflinePendingDraft } from "../../lib/offline-db";
 import { getSpeechRecognitionConstructor, type BrowserSpeechRecognition } from "../../lib/speech";
 import { generateUpiQrDataUrl } from "../../lib/upi-qr";
+import { getFeatureLabels } from "../../messages/feature-translations";
 import { getLocaleConfig, SUPPORTED_LOCALES, type AppLocale } from "../../messages/translations";
 import { BillPreviewDialog } from "./bill-preview-dialog";
 import type {
@@ -81,6 +83,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
     [props]
   );
   const localeCfg = getLocaleConfig(locale);
+  const fl = getFeatureLabels(locale);
 
   const [preset, setPreset] = useState<StorePreset>(shopContext?.preset ?? "kirana");
   const [carts, setCarts] = useState<HoldCartState[]>(() => {
@@ -987,10 +990,10 @@ export function CounterBench(props: CounterBenchProps = {}) {
                     />
                     <span className="truncate text-[11px] font-bold uppercase tracking-wider text-stone-800 sm:text-xs">
                       {isListening
-                        ? "Listening Live"
+                        ? fl.counter.listeningLive
                         : isParsing
-                          ? "Parsing Intent"
-                          : "Voice Ready"}
+                          ? fl.counter.parsingIntent
+                          : fl.counter.voiceReady}
                     </span>
                     <span className="vk-mono-num shrink-0 rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-stone-600">
                       {localeCfg.speechLang}
@@ -1083,14 +1086,14 @@ export function CounterBench(props: CounterBenchProps = {}) {
                         onClick={() => void runParse(localeCfg.sampleUtterance, preset)}
                         className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 transition-colors hover:bg-emerald-100 active:scale-[0.985]"
                       >
-                        Test {localeCfg.code.toUpperCase()} Sample
+                        {fl.counter.testSampleBtn}
                       </button>
                       {SAMPLE_UTTERANCES.map((sample, idx) => {
                         const sampleTags = [
-                          "Hindi Sale",
-                          "Mixed Udhaar",
-                          "Cash Expense",
-                          "Voice Edit"
+                          fl.counter.sampleSale,
+                          fl.counter.sampleUdhaar,
+                          fl.counter.sampleExpense,
+                          fl.counter.sampleEdit
                         ];
                         return (
                           <button
@@ -1104,6 +1107,13 @@ export function CounterBench(props: CounterBenchProps = {}) {
                           </button>
                         );
                       })}
+                      <Link
+                        href="/qa"
+                        className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-50"
+                      >
+                        <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
+                        {fl.counter.askQaShortcut} →
+                      </Link>
                     </div>
 
                     <Button
@@ -1113,7 +1123,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       onClick={() => void runParse(activeCart.transcript, preset)}
                       className="h-10 w-full px-4 sm:w-auto"
                     >
-                      {isParsing ? "Parsing..." : localeCfg.ui.parseBtn}
+                      {isParsing ? fl.counter.parsingIntent : localeCfg.ui.parseBtn}
                     </Button>
                   </div>
                 </div>
@@ -1144,11 +1154,11 @@ export function CounterBench(props: CounterBenchProps = {}) {
                         <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                       )}
                       <span className="text-sm font-bold tracking-tight">
-                        Draft Card · Intent: {parsed.draft.intent}
+                        {fl.counter.draftCardPrefix} · {fl.intents[parsed.draft.intent]}
                       </span>
                     </div>
                     <span className="vk-mono-num rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-stone-200">
-                      {activeCart.source === "api" ? "Fastify API Live" : "Browser Fuse.js Engine"}
+                      {activeCart.source === "api" ? fl.counter.engineLive : fl.counter.engineOffline}
                     </span>
                   </div>
 
@@ -1163,7 +1173,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       </p>
                       {parsed.normalizedTranscript ? (
                         <p className="vk-mono-num text-[11px] text-stone-500">
-                          Phonetic: {parsed.normalizedTranscript}
+                          {fl.counter.phoneticLabel}: {parsed.normalizedTranscript}
                         </p>
                       ) : null}
                     </div>
@@ -1172,7 +1182,8 @@ export function CounterBench(props: CounterBenchProps = {}) {
                     {parsed.candidateCustomers.length > 0 ? (
                       <div className="space-y-1.5">
                         <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-                          Customer Match {hasAmbiguity ? "(Tap to disambiguate)" : ""}
+                          {fl.counter.customerMatchTitle}{" "}
+                          {hasAmbiguity ? fl.counter.tapToDisambiguate : ""}
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                           {parsed.candidateCustomers.map((cust) => (
@@ -1186,7 +1197,8 @@ export function CounterBench(props: CounterBenchProps = {}) {
                                   : "border-stone-300 bg-[#F7F6F2] text-stone-800 hover:bg-stone-100"
                               }`}
                             >
-                              {cust.displayName} · Prev ₹{formatPaiseAsRupees(cust.previousBalancePaise)} ({cust.riskTier})
+                              {cust.displayName} · {fl.counter.prevLabel} ₹
+                              {formatPaiseAsRupees(cust.previousBalancePaise)} ({cust.riskTier})
                             </button>
                           ))}
                         </div>
@@ -1212,7 +1224,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                               <p className="vk-mono-num text-xs text-stone-500">
                                 {item.quantityBase}{" "}
                                 {item.unitLabel === "kg" || item.unitLabel === "g"
-                                  ? "base g"
+                                  ? "g"
                                   : item.unitLabel}{" "}
                                 @ ₹{formatPaiseAsRupees(item.unitPricePaise)}
                               </p>
@@ -1269,7 +1281,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       <div className="space-y-3 rounded-xl border border-stone-200 bg-[#FAF9F6] p-3.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs font-bold uppercase tracking-wider text-stone-600">
-                            Payment Split
+                            {fl.counter.paymentSplitTitle}
                           </span>
                           <div className="flex flex-wrap gap-1.5">
                             <button
@@ -1283,7 +1295,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                                   : "border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
                               }`}
                             >
-                              Full Cash
+                              {fl.counter.fullCash}
                             </button>
                             <button
                               type="button"
@@ -1296,7 +1308,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                                   : "border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
                               }`}
                             >
-                              Full UPI
+                              {fl.counter.fullUpi}
                             </button>
                             <button
                               type="button"
@@ -1309,14 +1321,16 @@ export function CounterBench(props: CounterBenchProps = {}) {
                                   : "border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
                               }`}
                             >
-                              Full Udhaar
+                              {fl.counter.fullUdhaar}
                             </button>
                           </div>
                         </div>
 
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                           <label className="block text-xs">
-                            <span className="font-semibold text-stone-600">Cash Paid (₹)</span>
+                            <span className="font-semibold text-stone-600">
+                              {fl.counter.cashPaidLabel}
+                            </span>
                             <input
                               type="number"
                               min={0}
@@ -1331,7 +1345,9 @@ export function CounterBench(props: CounterBenchProps = {}) {
                             />
                           </label>
                           <label className="block text-xs">
-                            <span className="font-semibold text-stone-600">UPI Paid (₹)</span>
+                            <span className="font-semibold text-stone-600">
+                              {fl.counter.upiPaidLabel}
+                            </span>
                             <input
                               type="number"
                               min={0}
@@ -1346,7 +1362,9 @@ export function CounterBench(props: CounterBenchProps = {}) {
                             />
                           </label>
                           <label className="block text-xs">
-                            <span className="font-semibold text-stone-600">Udhaar Due Date</span>
+                            <span className="font-semibold text-stone-600">
+                              {fl.counter.dueDateLabel}
+                            </span>
                             <input
                               type="date"
                               value={activeCart.dueDateIso}
@@ -1383,13 +1401,13 @@ export function CounterBench(props: CounterBenchProps = {}) {
                               onClick={() => applyPaymentSplit(0, 0)}
                               className="cursor-pointer rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100"
                             >
-                              Reset
+                              {fl.counter.resetBtn}
                             </button>
                           </div>
                           {parsed.draft.paymentSplit.cashPaise + parsed.draft.paymentSplit.upiPaise >
                           parsed.subtotalPaise ? (
                             <span className="vk-mono-num text-xs font-bold text-emerald-700">
-                              Change: ₹
+                              {fl.counter.changeLabel}: ₹
                               {formatPaiseAsRupees(
                                 parsed.draft.paymentSplit.cashPaise +
                                   parsed.draft.paymentSplit.upiPaise -
@@ -1420,7 +1438,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                           disabled={parsed.draft.items.length === 0 && parsed.subtotalPaise === 0}
                           className="h-auto min-h-[42px] py-2 text-center leading-tight"
                         >
-                          <FileText className="h-3.5 w-3.5 shrink-0" /> Generate Bill
+                          <FileText className="h-3.5 w-3.5 shrink-0" /> {fl.counter.generateBillBtn}
                         </Button>
                         <Button
                           type="button"
@@ -1445,10 +1463,10 @@ export function CounterBench(props: CounterBenchProps = {}) {
                           </DialogTrigger>
                           <DialogContent>
                             <DialogTitle className="text-lg font-bold text-stone-950">
-                              Dynamic UPI Counter QR
+                              {localeCfg.ui.showQrBtn}
                             </DialogTitle>
                             <DialogDescription className="mt-1 text-sm text-stone-600">
-                              Customer scans exact amount directly without manual typing.
+                              {fl.counter.scanUpiToPay}
                             </DialogDescription>
                             {qrUrl ? (
                               <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl border border-stone-200 bg-[#F7F6F2] p-5">
@@ -1472,10 +1490,10 @@ export function CounterBench(props: CounterBenchProps = {}) {
                     <FileText className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <h2 className="mt-3 text-base font-bold text-stone-900">
-                    Live Draft Confirmation Slip
+                    {fl.counter.emptySlipTitle}
                   </h2>
                   <p className="mt-1 text-sm text-stone-600">
-                    Speak a sale, payment, expense, or query — or tap any quick item on the left to build a bill.
+                    {fl.counter.emptySlipSubtitle}
                   </p>
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
                     <Button
@@ -1484,7 +1502,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       size="sm"
                       onClick={() => void runParse(SAMPLE_UTTERANCES[1] ?? "", preset)}
                     >
-                      Try Mixed Udhaar Demo
+                      {fl.counter.tryUdhaarDemo}
                     </Button>
                     <Button
                       type="button"
@@ -1492,7 +1510,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       size="sm"
                       onClick={() => void runParse("Aaj galla mein kitna cash hona chahiye", preset)}
                     >
-                      Try Private Whisper Query
+                      {fl.counter.tryPrivateQuery}
                     </Button>
                   </div>
                 </section>
@@ -1677,6 +1695,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
 
       <BillPreviewDialog
         bill={previewBill}
+        locale={locale}
         onClose={() => setPreviewBill(null)}
         {...(shopContext?.upiVpa ? { upiVpa: shopContext.upiVpa } : {})}
         {...(shopContext?.shopName ? { shopName: shopContext.shopName } : {})}

@@ -401,7 +401,7 @@ export function GallaTab({
                 className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
                 aria-hidden="true"
               />
-              Refresh
+              {labels.common.refresh}
             </Button>
           ) : null}
         </div>
@@ -430,7 +430,7 @@ export function GallaTab({
           <div className="flex items-center gap-2">
             <Wallet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
             <h3 className="text-sm font-bold uppercase tracking-wider text-stone-900">
-              Galla Summary {register?.businessDate ? `· ${register.businessDate}` : ""}
+              {labels.galla.summaryTitle} {register?.businessDate ? `· ${register.businessDate}` : ""}
             </h3>
           </div>
           {register ? (
@@ -446,7 +446,7 @@ export function GallaTab({
               ) : (
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              {register.status}
+              {register.status === "CLOSED" ? labels.galla.statusClosed : labels.galla.statusOpen}
             </span>
           ) : null}
         </div>
@@ -500,7 +500,7 @@ export function GallaTab({
                       : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"
                   }`}
                 >
-                  {cat === "CASH_EXPENSE" ? "Shop Expense" : "Owner Draw"}
+                  {cat === "CASH_EXPENSE" ? labels.galla.shopExpenseBtn : labels.galla.ownerDrawBtn}
                 </button>
               ))}
               {(["CASH", "UPI"] as const).map((mode) => (
@@ -520,7 +520,9 @@ export function GallaTab({
             </div>
 
             <label className="block space-y-1">
-              <span className="text-sm font-semibold text-stone-800">Amount (₹)</span>
+              <span className="text-sm font-semibold text-stone-800">
+                {labels.common.amountRupees}
+              </span>
               <input
                 type="number"
                 min={0.01}
@@ -534,14 +536,16 @@ export function GallaTab({
             </label>
 
             <label className="block space-y-1">
-              <span className="text-sm font-semibold text-stone-800">Description</span>
+              <span className="text-sm font-semibold text-stone-800">
+                {labels.common.description}
+              </span>
               <input
                 type="text"
                 required
                 maxLength={240}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="e.g. Chai / Tempo bhada / Home draw"
+                placeholder={labels.galla.descPlaceholder}
                 className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
               />
             </label>
@@ -552,7 +556,7 @@ export function GallaTab({
               className="min-h-[48px] w-full text-base"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              {isSavingExpense ? "Saving..." : labels.galla.saveExpense}
+              {isSavingExpense ? labels.common.saving : labels.galla.saveExpense}
             </Button>
           </form>
         </section>
@@ -599,10 +603,10 @@ export function GallaTab({
                   )}
                   {labels.galla.liveVariance} (
                   {liveVariancePaise === 0
-                    ? "Exact Match"
+                    ? labels.galla.exactMatch
                     : liveVariancePaise > 0
-                      ? "Excess"
-                      : "Shortage"}
+                      ? labels.galla.excess
+                      : labels.galla.shortage}
                   )
                 </span>
                 <span>
@@ -612,13 +616,15 @@ export function GallaTab({
             ) : null}
 
             <label className="block space-y-1">
-              <span className="text-sm font-semibold text-stone-800">Closing Notes (Optional)</span>
+              <span className="text-sm font-semibold text-stone-800">
+                {labels.common.closingNotesOptional}
+              </span>
               <input
                 type="text"
                 maxLength={400}
                 value={eodNotes}
                 onChange={(e) => setEodNotes(e.target.value)}
-                placeholder="e.g. Loose coins counted separately"
+                placeholder={labels.galla.notesPlaceholder}
                 className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-950 focus:border-emerald-700 focus:outline-none"
               />
             </label>
@@ -630,7 +636,7 @@ export function GallaTab({
               className="min-h-[48px] w-full text-base"
             >
               <Lock className="h-4 w-4" aria-hidden="true" />
-              {isReconciling ? "Reconciling..." : labels.galla.closeDayBtn}
+              {isReconciling ? labels.galla.reconciling : labels.galla.closeDayBtn}
             </Button>
           </form>
         </section>
@@ -644,15 +650,17 @@ export function GallaTab({
           </h3>
           <div className="vk-mono-num flex flex-wrap gap-4 text-xs font-bold text-stone-700">
             <span>
-              Cash Expenses: ₹{formatPaiseAsRupees(expenseData.totalCashExpensesPaise)}
+              {labels.galla.cashExpensesLabel}: ₹{formatPaiseAsRupees(expenseData.totalCashExpensesPaise)}
             </span>
-            <span>Owner Draws: ₹{formatPaiseAsRupees(expenseData.totalOwnerDrawPaise)}</span>
+            <span>
+              {labels.galla.ownerDrawsLabel}: ₹{formatPaiseAsRupees(expenseData.totalOwnerDrawPaise)}
+            </span>
           </div>
         </div>
 
         {expenseData.expenses.length === 0 ? (
           <p className="rounded-xl border border-dashed border-stone-300 bg-[#FAF9F6] p-5 text-center text-sm text-stone-500">
-            No expenses or owner draws recorded for {expenseData.businessDate}.
+            {labels.galla.noExpensesMsg} {expenseData.businessDate}.
           </p>
         ) : (
           <div className="divide-y divide-stone-200 rounded-xl border border-stone-200">
@@ -673,7 +681,10 @@ export function GallaTab({
                           : "bg-stone-100 text-stone-800"
                       }`}
                     >
-                      {exp.category === "OWNER_DRAW" ? "OWNER DRAW" : "EXPENSE"} · {exp.paymentMode}
+                      {exp.category === "OWNER_DRAW"
+                        ? labels.galla.ownerDrawBtn
+                        : labels.galla.shopExpenseBtn}{" "}
+                      · {exp.paymentMode}
                     </span>
                   </div>
                   <p className="vk-mono-num text-xs text-stone-500">
