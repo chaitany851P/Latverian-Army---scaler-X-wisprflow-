@@ -22,16 +22,30 @@ if not exist "node_modules" (
 )
 
 if exist ".run.pid" (
-  echo [INFO] Stopping previous MunimJi processes...
+  echo [INFO] Stopping previous M.U.N.I.M.J.I. processes...
   call "%~dp0stop.bat"
 )
 
-echo [INFO] Building shared workspace libraries (@voicekhata/shared, @voicekhata/db)...
+where podman >nul 2>nul
+if %errorlevel%==0 (
+  findstr /C:":55432/" ".env" >nul 2>nul
+  if %errorlevel%==0 (
+    echo [INFO] Ensuring Podman PostgreSQL ^(voicekhata-pg16^) and Whisper sidecar are running...
+    podman machine start >nul 2>nul
+    podman start voicekhata-pg16 voicekhata-local-voice >nul 2>nul
+  )
+)
+
+echo [INFO] Building shared workspace libraries ^(@voicekhata/shared, @voicekhata/db^)...
 call npm run build:libs
 if errorlevel 1 exit /b 1
 
-echo [INFO] Starting MunimJi API (:4000) and Web Bench (:3000)...
-powershell -NoProfile -Command "$root = (Get-Location).Path; $api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title MunimJi API && npm run dev:api' -WorkingDirectory $root -PassThru -WindowStyle Minimized; $web = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title MunimJi Web && npm run dev:web' -WorkingDirectory $root -PassThru -WindowStyle Minimized; @($api.Id, $web.Id) | Set-Content -Path (Join-Path $root '.run.pid') -Encoding ASCII"
+echo [INFO] Applying pending database migrations...
+call npm run db:migrate --workspace=@voicekhata/db
+if errorlevel 1 exit /b 1
+
+echo [INFO] Starting M.U.N.I.M.J.I. API ^(:4000^) and Web App ^(:3000^)...
+powershell -NoProfile -Command "$root = (Get-Location).Path; $api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title M.U.N.I.M.J.I. API && npm run dev:api' -WorkingDirectory $root -PassThru -WindowStyle Minimized; $web = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title M.U.N.I.M.J.I. Web && npm run dev:web' -WorkingDirectory $root -PassThru -WindowStyle Minimized; @($api.Id, $web.Id) | Set-Content -Path (Join-Path $root '.run.pid') -Encoding ASCII"
 if errorlevel 1 exit /b 1
 
 echo [INFO] Waiting for servers to become ready...
@@ -43,8 +57,8 @@ if errorlevel 1 (
 
 echo.
 echo ======================================================
-echo   MunimJi is running!
-echo   Counter Test Bench : http://localhost:3000
+echo   M.U.N.I.M.J.I. ^(Journal Intelligence^) is running!
+echo   Web App            : http://localhost:3000
 echo   Scalar API Docs    : http://localhost:4000/reference/
 echo   Stop servers       : stop.bat
 echo ======================================================
