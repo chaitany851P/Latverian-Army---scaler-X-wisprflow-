@@ -16,6 +16,7 @@ import {
   CreatePurchaseRequestSchema,
   InventoryOverviewResponseSchema,
   ToggleSeasonalRequestSchema,
+  UpdateProductMrpRequestSchema,
   transliterateIndicToLatin,
   type InventoryOverviewResponse
 } from "@voicekhata/shared";
@@ -1084,6 +1085,80 @@ export async function registerInventoryRoutes(
             productId,
             isSeasonal: data.isSeasonal,
             seasonalSnoozedUntil
+          };
+        });
+
+        return reply.status(200).send(updated);
+      } catch (err) {
+        if (err instanceof ApiHttpError) {
+          await sendApiError(reply, err);
+          return;
+        }
+        throw err;
+      }
+    }
+  );
+
+  app.patch(
+    "/api/v1/inventory/products/:productId/mrp",
+    {
+      schema: {
+        tags: ["Inventory"],
+        summary: "Update product MRP (sellPricePaise) for the authenticated shop"
+      }
+    },
+    async (request, reply) => {
+      const auth = await requireShopAuth(request, reply, deps.dbHandle);
+      if (!auth || !deps.dbHandle) {
+        return;
+      }
+
+      const params = request.params as { productId?: string };
+      const productId = params.productId?.trim() ?? "";
+      if (!UUID_REGEX.test(productId)) {
+        return reply.status(400).send({
+          error: "Invalid productId UUID",
+          code: "INVALID_PRODUCT_ID"
+        });
+      }
+
+      const parsed = UpdateProductMrpRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: "Invalid MRP update request",
+          code: "VALIDATION_ERROR",
+          issues: parsed.error.issues
+        });
+      }
+
+      const { sellPricePaise } = parsed.data;
+      const shopId = auth.shopId;
+
+      try {
+        const updated = await withShopTx(deps.dbHandle.db, shopId, async (tx) => {
+          const [productRow] = await tx
+            .select({ id: products.id, canonicalName: products.canonicalName })
+            .from(products)
+            .where(and(eq(products.shopId, shopId), eq(products.id, productId)))
+            .limit(1);
+
+          if (!productRow) {
+            throw new ApiHttpError(
+              404,
+              "PRODUCT_NOT_FOUND",
+              `Product ${productId} not found in this shop`
+            );
+          }
+
+          await tx
+            .update(products)
+            .set({ sellPricePaise })
+            .where(and(eq(products.shopId, shopId), eq(products.id, productId)));
+
+          return {
+            productId,
+            canonicalName: productRow.canonicalName,
+            sellPricePaise
           };
         });
 

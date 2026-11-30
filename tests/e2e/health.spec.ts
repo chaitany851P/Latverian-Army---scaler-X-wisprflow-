@@ -26,6 +26,8 @@ test("counter human test bench generates bill and navigates full workspace route
   // Navigate across dedicated App Router pages
   await desktopNav.getByRole("link", { name: /खाता/ }).click();
   await expect(page).toHaveURL(/\/khata$/);
+  await expect(page.getByText(/क्रम: ज़्यादा से कम बाकी उधार/)).toBeVisible();
+  await expect(page.getByText(/₹2450\.00/).first()).toBeVisible();
 
   await desktopNav.getByRole("link", { name: /स्टॉक/ }).click();
   await expect(page).toHaveURL(/\/inventory$/);
@@ -37,11 +39,19 @@ test("counter human test bench generates bill and navigates full workspace route
   await page.getByRole("button", { name: /स्टॉक में जोड़ें/ }).click();
   await expect(page.getByText(/Restocked in Sandbox/)).toBeVisible();
 
+  await expect(page.getByText(/दुकान के सभी आइटम और MRP/)).toBeVisible();
+  await page.getByRole("button", { name: /MRP बदलें/ }).first().click();
+  const mrpEditInput = page.getByRole("spinbutton").first();
+  await mrpEditInput.fill("99");
+  await mrpEditInput.press("Enter");
+  await expect(page.getByText(/₹99\.00/).first()).toBeVisible();
+
   await desktopNav.getByRole("link", { name: /गल्ला/ }).click();
   await expect(page).toHaveURL(/\/galla$/);
 
   await desktopNav.getByRole("link", { name: /कोपायलट/ }).click();
   await expect(page).toHaveURL(/\/copilot$/);
+  await expect(page.getByText(/क्लियरेंस छूट/).first()).toBeVisible();
 
   await desktopNav.getByRole("link", { name: /काउंटर/ }).click();
   await expect(page).toHaveURL(/\/$/);

@@ -269,7 +269,15 @@ export const TA_LABELS: FeatureLabels = {
     balancePrefix: "பாக்கி",
     riskGreen: "Green · சரியான நேரம்",
     riskAmber: "Amber · கவனம்",
-    riskRed: "Red · தாமதம்"
+    riskRed: "Red · தாமதம்",
+    highToLowBadge: "வரிசை: அதிகம் முதல் குறைவான பாக்கி",
+    loadingStatement: "கணக்கு விவரம் ஏற்றப்படுகிறது...",
+    noLedgerEntries: "இன்னும் பதிவுகள் இல்லை.",
+    noRecentBills: "இன்னும் சமீபத்திய பில்கள் இல்லை.",
+    scanUpiQr: "செலுத்த UPI QR ஸ்கேன் செய்யவும்",
+    totalLabel: "மொத்தம்",
+    udhaarLabel: "கடன்",
+    dateLabel: "தேதி"
   },
   inventory: {
     title: "இருப்பு, FEFO & திறந்த டப்பாக்கள்",
@@ -312,7 +320,13 @@ export const TA_LABELS: FeatureLabels = {
     voiceStockSampleChip1: "2 மூட்டை அரிசி 1800",
     voiceStockSampleChip2: "10 பாக்கெட் பால் 500",
     voiceStockConfirmBtn: "சரக்கில் சேர்",
-    voiceStockCancelBtn: "நீக்கு"
+    voiceStockCancelBtn: "நீக்கு",
+    catalogListTitle: "கடையின் அனைத்து பொருட்கள் & MRP",
+    catalogSearchPlaceholder: "பெயரால் பொருள் தேடவும்...",
+    mrpLabel: "விற்பனை MRP",
+    costLabel: "கொள்முதல் விலை",
+    editMrpBtn: "MRP மாற்று",
+    saveMrpBtn: "MRP சேமி"
   },
   galla: {
     title: "பெட்டி ரொக்கம் & நாள் முடிவு (EOD)",
@@ -368,7 +382,29 @@ export const TA_LABELS: FeatureLabels = {
     statusExecuted: "செயல்படுத்தியது",
     statusApproved: "ஒப்புதல்",
     statusDismissed: "நிராகரிக்கப்பட்டது",
-    statusExpired: "காலாவதி"
+    statusExpired: "காலாவதி",
+    batchLabel: "பேட்ச்",
+    stockLabel: "இருப்பு",
+    supplierLabel: "சப்ளையர்",
+    estCostLabel: "மதிப்பீட்டு செலவு",
+    lockedCapitalLabel: "முடங்கிய மூலதனம்",
+    dueSinceLabel: "பாக்கி தேதி",
+    orderQtyLabel: "ஆர்டர் அளவு",
+    daysLeftSuffix: "நாட்கள் மீதம்",
+    expiredDaysAgoSuffix: "நாட்களுக்கு முன் காலாவதி",
+    expiresTodayLabel: "இன்று காலாவதியாகிறது",
+    zeroSales30dLabel: "30 நாட்களில் 0 விற்பனை",
+    clearancePrefix: "தள்ளுபடி விற்பனை",
+    restockPrefix: "புதிய சரக்கு ஆர்டர்",
+    priceAdvisoryPrefix: "விலை மறுஆய்வு",
+    overdueUdhaarPrefix: "பாக்கி கடன் வசூல்",
+    approvedSandboxNotice: "சோதனை முறையில் ஏற்கப்பட்டு செயல்படுத்தப்பட்டது.",
+    dismissedSandboxNotice: "சோதனை முறையில் நிராகரிக்கப்பட்டது.",
+    approvedLiveNotice: "பரிந்துரை ஏற்கப்பட்டு நேரலையில் செயல்படுத்தப்பட்டது.",
+    dismissedLiveNotice: "பரிந்துரை நிராகரிக்கப்பட்டது.",
+    connectOnlineNotice: "ஏற்க அல்லது நிராகரிக்க ஆன்லைனில் இணைக்கவும்.",
+    overrideInvalidError: "புதிய விலை ₹0.00-க்கு மேல் இருக்க வேண்டும்.",
+    updateFailedError: "கோபைலட் செயலை புதுப்பிக்க முடியவில்லை."
   }
 };
 
@@ -641,7 +677,15 @@ export const TE_LABELS: FeatureLabels = {
     balancePrefix: "బాకీ",
     riskGreen: "Green · సమయానికి",
     riskAmber: "Amber · జాగ్రత్త",
-    riskRed: "Red · గడువు దాటింది"
+    riskRed: "Red · గడువు దాటింది",
+    highToLowBadge: "క్రమం: ఎక్కువ నుండి తక్కువ బాకీ ఉధార్",
+    loadingStatement: "ఖాతా వివరాలు లోడ్ అవుతున్నాయి...",
+    noLedgerEntries: "ఇంకా ఎలాంటి ఎంట్రీలు లేవు.",
+    noRecentBills: "ఇంకా బిల్లులు జతకాలేదు.",
+    scanUpiQr: "చెల్లించడానికి UPI QR స్కాన్ చేయండి",
+    totalLabel: "మొత్తం",
+    udhaarLabel: "బాకీ",
+    dateLabel: "తేదీ"
   },
   inventory: {
     title: "స్టాక్, FEFO & విడి డబ్బాలు",
@@ -684,7 +728,13 @@ export const TE_LABELS: FeatureLabels = {
     voiceStockSampleChip1: "2 బస్తా బియ్యం 1800",
     voiceStockSampleChip2: "10 ప్యాక్ పాలు 500",
     voiceStockConfirmBtn: "స్టాక్‌లో జోడించు",
-    voiceStockCancelBtn: "తీసివేయి"
+    voiceStockCancelBtn: "తీసివేయి",
+    catalogListTitle: "దుకాణం అన్ని వస్తువులు & MRP",
+    catalogSearchPlaceholder: "పేరుతో వస్తువును వెతకండి...",
+    mrpLabel: "అమ్మకపు MRP",
+    costLabel: "కొనుగోలు ధర",
+    editMrpBtn: "MRP మార్చు",
+    saveMrpBtn: "MRP సేవ్ చేయి"
   },
   galla: {
     title: "గల్లా నగదు & రోజు ముగింపు (EOD)",
@@ -740,7 +790,29 @@ export const TE_LABELS: FeatureLabels = {
     statusExecuted: "అమలైంది",
     statusApproved: "ఆమోదించబడింది",
     statusDismissed: "రద్దు",
-    statusExpired: "గడువు ముగిసింది"
+    statusExpired: "గడువు ముగిసింది",
+    batchLabel: "బ్యాచ్",
+    stockLabel: "ప్రస్తుత స్టాక్",
+    supplierLabel: "సరఫరాదారు",
+    estCostLabel: "అంచనా ఖర్చు",
+    lockedCapitalLabel: "నిలిచిపోయిన పెట్టుబడి",
+    dueSinceLabel: "బాకీ తేదీ",
+    orderQtyLabel: "ఆర్డర్ పరిమాణం",
+    daysLeftSuffix: "రోజులు మిగిలాయి",
+    expiredDaysAgoSuffix: "రోజుల క్రితం గడువు ముగిసింది",
+    expiresTodayLabel: "ఈరోజు గడువు ముగుస్తుంది",
+    zeroSales30dLabel: "30 రోజుల్లో 0 అమ్మకాలు",
+    clearancePrefix: "క్లియరెన్స్ తగ్గింపు",
+    restockPrefix: "కొత్త స్టాక్ ఆర్డర్",
+    priceAdvisoryPrefix: "ధర సమీక్ష",
+    overdueUdhaarPrefix: "బాకీ వసూలు",
+    approvedSandboxNotice: "శాండ్‌బాక్స్‌లో ఆమోదించి అమలు చేయబడింది.",
+    dismissedSandboxNotice: "శాండ్‌బాక్స్‌లో తిరస్కరించబడింది.",
+    approvedLiveNotice: "సూచన ఆమోదించి లైవ్‌లో అమలు చేయబడింది.",
+    dismissedLiveNotice: "సూచన తిరస్కరించబడింది.",
+    connectOnlineNotice: "ఆమోదించడానికి లేదా తిరస్కరించడానికి ఆన్‌లైన్‌లో కనెక్ట్ అవ్వండి.",
+    overrideInvalidError: "కొత్త ధర ₹0.00 కంటే ఎక్కువ ఉండాలి.",
+    updateFailedError: "కోపైలట్ చర్యను అప్‌డేట్ చేయలేకపోయాము."
   }
 };
 
@@ -1013,7 +1085,15 @@ export const ML_LABELS: FeatureLabels = {
     balancePrefix: "ബാക്കി",
     riskGreen: "Green · കൃത്യസമയം",
     riskAmber: "Amber · ശ്രദ്ധ",
-    riskRed: "Red · കുടിശ്ശിക"
+    riskRed: "Red · കുടിശ്ശിക",
+    highToLowBadge: "ക്രമം: കൂടുതൽ മുതൽ കുറഞ്ഞ ബാക്കി",
+    loadingStatement: "കണക്ക് ലോഡ് ചെയ്യുന്നു...",
+    noLedgerEntries: "ഇതുവരെ ഇടപാടുകളൊന്നുമില്ല.",
+    noRecentBills: "ഇതുവരെ ബില്ലുകളൊന്നുമില്ല.",
+    scanUpiQr: "പണമടയ്ക്കാൻ UPI QR സ്കാൻ ചെയ്യുക",
+    totalLabel: "ആകെ",
+    udhaarLabel: "കടം",
+    dateLabel: "തീയതി"
   },
   inventory: {
     title: "സ്റ്റോക്ക്, FEFO & തുറന്ന പാത്രങ്ങൾ",
@@ -1056,7 +1136,13 @@ export const ML_LABELS: FeatureLabels = {
     voiceStockSampleChip1: "2 ചാക്ക് അരി 1800",
     voiceStockSampleChip2: "10 പാക്ക് പാൽ 500",
     voiceStockConfirmBtn: "സ്റ്റോക്കിൽ ചേർക്കുക",
-    voiceStockCancelBtn: "മായ്ക്കുക"
+    voiceStockCancelBtn: "മായ്ക്കുക",
+    catalogListTitle: "കടയിലെ എല്ലാ സാധനങ്ങളും MRP-യും",
+    catalogSearchPlaceholder: "പേര് വഴി സാധനം തിരയുക...",
+    mrpLabel: "വില്പന MRP",
+    costLabel: "വാങ്ങിയ വില",
+    editMrpBtn: "MRP മാറ്റുക",
+    saveMrpBtn: "MRP സേവ് ചെയ്യുക"
   },
   galla: {
     title: "പെട്ടി ക്യാഷ് & ദിനാന്ത്യം (EOD)",
@@ -1112,6 +1198,28 @@ export const ML_LABELS: FeatureLabels = {
     statusExecuted: "നടപ്പാക്കി",
     statusApproved: "അംഗീകരിച്ചു",
     statusDismissed: "ഒഴിവാക്കി",
-    statusExpired: "കാലഹരണപ്പെട്ടു"
+    statusExpired: "കാലഹരണപ്പെട്ടു",
+    batchLabel: "ബാച്ച്",
+    stockLabel: "നിലവിലെ സ്റ്റോക്ക്",
+    supplierLabel: "സപ്ലയർ",
+    estCostLabel: "ഏകദേശ ചെലവ്",
+    lockedCapitalLabel: "കുടുങ്ങിയ മൂലധനം",
+    dueSinceLabel: "കുടിശ്ശിക തീയതി",
+    orderQtyLabel: "ഓർഡർ അളവ്",
+    daysLeftSuffix: "ദിവസം ബാക്കി",
+    expiredDaysAgoSuffix: "ദിവസം മുമ്പ് കാലഹരണപ്പെട്ടു",
+    expiresTodayLabel: "ഇന്ന് കാലഹരണപ്പെടുന്നു",
+    zeroSales30dLabel: "30 ദിവസത്തിൽ 0 വില്പന",
+    clearancePrefix: "ക്ലിയറൻസ് കിഴിവ്",
+    restockPrefix: "പുതിയ സ്റ്റോക്ക് ഓർഡർ",
+    priceAdvisoryPrefix: "വില അവലോകനം",
+    overdueUdhaarPrefix: "കുടിശ്ശിക പിരിവ്",
+    approvedSandboxNotice: "സാൻഡ്ബോക്സിൽ അംഗീകരിച്ച് നടപ്പാക്കി.",
+    dismissedSandboxNotice: "സാൻഡ്ബോക്സിൽ നിരസിച്ചു.",
+    approvedLiveNotice: "നിർദ്ദേശം അംഗീകരിച്ച് ലൈവായി നടപ്പാക്കി.",
+    dismissedLiveNotice: "നിർദ്ദേശം നിരസിച്ചു.",
+    connectOnlineNotice: "അംഗീകരിക്കാനോ നിരസിക്കാനോ ഓൺലൈനിൽ ബന്ധിപ്പിക്കുക.",
+    overrideInvalidError: "പുതിയ വില ₹0.00-ൽ കൂടുതലായിരിക്കണം.",
+    updateFailedError: "കോപൈലറ്റ് നടപടി അപ്‌ഡേറ്റ് ചെയ്യാനായില്ല."
   }
 };

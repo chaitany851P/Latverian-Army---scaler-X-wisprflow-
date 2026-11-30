@@ -36,11 +36,13 @@ import {
   createPurchase,
   emptyLooseBin,
   fetchInventory,
-  toggleProductSeasonal
+  toggleProductSeasonal,
+  updateProductMrp
 } from "../../lib/api-client";
 import { enqueueNonSaleMutation } from "../../lib/store-cache-db";
 import { getFeatureLabels } from "../../messages/feature-translations";
 import type { AppLocale } from "../../messages/translations";
+import { InventoryCatalogList } from "./inventory-catalog-list";
 import { VoiceStockCard } from "./voice-stock-card";
 
 interface InventoryTabProps {
@@ -164,6 +166,55 @@ export function InventoryTab({
   const [resetLooseBin, setResetLooseBin] = useState(false);
   const [isSavingPurchase, setIsSavingPurchase] = useState(false);
   const [purchaseKey, setPurchaseKey] = useState("");
+  const [sandboxMrpOverrides, setSandboxMrpOverrides] = useState<Record<string, number>>({});
+
+  const handleUpdateProductMrp = async (
+    productId: string,
+    canonicalName: string,
+    nextMrpPaise: number
+  ) => {
+    setErrorMsg(null);
+    setNotice(null);
+
+    if (!isAuthenticated || !shopId) {
+      setSandboxMrpOverrides((prev) => ({ ...prev, [productId]: nextMrpPaise }));
+      setNotice(`${canonicalName} · ${labels.inventory.mrpLabel}: ₹${formatPaiseAsRupees(nextMrpPaise)}`);
+      return;
+    }
+
+    if (isOnline) {
+      try {
+        await updateProductMrp(productId, { sellPricePaise: nextMrpPaise });
+        setSandboxMrpOverrides((prev) => ({ ...prev, [productId]: nextMrpPaise }));
+        await loadInventory();
+        await onDataChanged?.();
+        setNotice(`${canonicalName} · ${labels.inventory.mrpLabel}: ₹${formatPaiseAsRupees(nextMrpPaise)}`);
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && err.status !== 503) {
+          setErrorMsg(err.message);
+          return;
+        }
+      }
+    }
+
+    const key =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `mrp-${Date.now()}`;
+    await enqueueNonSaleMutation({
+      shopId,
+      idempotencyKey: key,
+      kind: "UPDATE_MRP",
+      endpoint: `/api/v1/inventory/products/${encodeURIComponent(productId)}/mrp`,
+      method: "PATCH",
+      label: `MRP: ${canonicalName} -> ₹${formatPaiseAsRupees(nextMrpPaise)}`,
+      payload: { sellPricePaise: nextMrpPaise }
+    });
+    setSandboxMrpOverrides((prev) => ({ ...prev, [productId]: nextMrpPaise }));
+    await onDataChanged?.();
+    setNotice(`${canonicalName} · ${labels.inventory.mrpLabel}: ₹${formatPaiseAsRupees(nextMrpPaise)}`);
+  };
 
   const loadInventory = useCallback(async () => {
     setErrorMsg(null);
@@ -626,6 +677,14 @@ export function InventoryTab({
         products={products}
         isAuthenticated={isAuthenticated}
         onConfirmPurchase={handleVoicePurchaseConfirm}
+      />
+
+      <InventoryCatalogList
+        locale={locale}
+        preset={preset}
+        products={products}
+        sandboxMrpOverrides={sandboxMrpOverrides}
+        onUpdateMrp={handleUpdateProductMrp}
       />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

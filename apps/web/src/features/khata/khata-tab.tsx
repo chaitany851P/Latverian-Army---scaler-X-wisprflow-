@@ -583,17 +583,22 @@ export function KhataTab({
 
   const filteredCustomers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return customers.filter((c) => {
-      if (riskFilter !== "ALL" && c.riskTier !== riskFilter) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        c.displayName.toLowerCase().includes(q) ||
-        (c.phone ?? "").toLowerCase().includes(q) ||
-        c.aliases.some((a) => a.toLowerCase().includes(q))
-      );
-    });
+    return customers
+      .filter((c) => {
+        if (riskFilter !== "ALL" && c.riskTier !== riskFilter) {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          c.displayName.toLowerCase().includes(q) ||
+          (c.phone ?? "").toLowerCase().includes(q) ||
+          c.aliases.some((a) => a.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => {
+        const diff = b.balancePaise - a.balancePaise;
+        return diff !== 0 ? diff : a.displayName.localeCompare(b.displayName);
+      });
   }, [customers, riskFilter, searchQuery]);
 
   const totalReceivablePaise = useMemo(
@@ -744,6 +749,11 @@ export function KhataTab({
       </div>
 
       {/* Unified Hairline Customer Ledger List */}
+      <div className="flex items-center justify-between gap-2 px-1">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900">
+          {labels.khata.highToLowBadge}
+        </span>
+      </div>
       {filteredCustomers.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm font-medium text-stone-600">
           {labels.khata.noCustomers}
@@ -795,6 +805,9 @@ export function KhataTab({
                 </div>
 
                 <div className="vk-mono-num text-right">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                    {labels.common.remainingUdhaar}
+                  </p>
                   <p
                     className={`text-lg font-extrabold ${
                       cust.balancePaise > 0 ? "text-amber-700" : "text-emerald-700"
@@ -990,7 +1003,7 @@ export function KhataTab({
               </div>
 
               {isLoadingDetail ? (
-                <p className="mt-4 text-sm text-stone-500">Loading statement...</p>
+                <p className="mt-4 text-sm text-stone-500">{labels.khata.loadingStatement}</p>
               ) : statementDetail ? (
                 <div className="mt-5 space-y-5">
                   <section className="space-y-2">
@@ -1000,7 +1013,7 @@ export function KhataTab({
                     </h3>
                     {statementDetail.entries.length === 0 ? (
                       <p className="rounded-xl border border-stone-200 bg-[#F7F6F2] p-4 text-sm text-stone-500">
-                        No ledger entries yet.
+                        {labels.khata.noLedgerEntries}
                       </p>
                     ) : (
                       <div className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white">
@@ -1044,7 +1057,7 @@ export function KhataTab({
                     </h3>
                     {statementDetail.invoices.length === 0 ? (
                       <p className="rounded-xl border border-stone-200 bg-[#F7F6F2] p-4 text-sm text-stone-500">
-                        No recent bills linked yet.
+                        {labels.khata.noRecentBills}
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -1082,15 +1095,15 @@ export function KhataTab({
                                     className="min-h-[38px] px-3 text-xs text-red-700 hover:bg-red-50"
                                   >
                                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                                    Void / Return
+                                    {labels.khata.voidReturnBtn}
                                   </Button>
                                 ) : null}
                               </div>
                             </div>
                             <div className="vk-mono-num flex flex-wrap gap-4 text-xs font-medium text-stone-700">
-                              <span>Total: ₹{formatPaiseAsRupees(inv.totalPaise)}</span>
-                              <span>Udhaar: ₹{formatPaiseAsRupees(inv.udhaarPaise)}</span>
-                              <span>Date: {inv.businessDate}</span>
+                              <span>{labels.khata.totalLabel}: ₹{formatPaiseAsRupees(inv.totalPaise)}</span>
+                              <span>{labels.khata.udhaarLabel}: ₹{formatPaiseAsRupees(inv.udhaarPaise)}</span>
+                              <span>{labels.khata.dateLabel}: {inv.businessDate}</span>
                             </div>
                             {inv.items.length > 0 ? (
                               <ul className="space-y-1 border-t border-stone-200 pt-2 text-xs text-stone-700">
@@ -1124,7 +1137,7 @@ export function KhataTab({
             {labels.khata.recordPayment}
           </DialogTitle>
           <DialogDescription className="vk-mono-num mt-1 text-sm text-stone-600">
-            {selectedCustomer?.displayName} · Balance ₹
+            {selectedCustomer?.displayName} · {labels.khata.balancePrefix} ₹
             {formatPaiseAsRupees(selectedCustomer?.balancePaise ?? 0)}
           </DialogDescription>
 
@@ -1170,7 +1183,7 @@ export function KhataTab({
               <div className="flex flex-col items-center gap-2 rounded-xl border border-stone-200 bg-[#F7F6F2] p-3.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-700">
                   <QrCode className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                  <span>Scan UPI QR to Pay</span>
+                  <span>{labels.khata.scanUpiQr}</span>
                 </div>
                 <img
                   src={paymentQrUrl}
@@ -1186,7 +1199,7 @@ export function KhataTab({
               className="min-h-[48px] w-full text-base"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              {isSavingPayment ? "Saving..." : labels.khata.submitPayment}
+              {isSavingPayment ? labels.common.saving : labels.khata.submitPayment}
             </Button>
           </form>
         </DialogContent>

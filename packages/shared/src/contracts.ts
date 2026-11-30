@@ -491,6 +491,11 @@ export const ToggleSeasonalRequestSchema = z.object({
 });
 export type ToggleSeasonalRequest = z.infer<typeof ToggleSeasonalRequestSchema>;
 
+export const UpdateProductMrpRequestSchema = z.object({
+  sellPricePaise: z.number().int().positive().max(100_000_000)
+});
+export type UpdateProductMrpRequest = z.infer<typeof UpdateProductMrpRequestSchema>;
+
 export const QueryAskRequestSchema = z.object({
   queryId: QueryIdSchema,
   customerId: z.string().uuid().optional(),

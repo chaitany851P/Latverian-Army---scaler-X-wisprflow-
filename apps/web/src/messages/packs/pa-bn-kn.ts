@@ -269,7 +269,15 @@ export const PA_LABELS: FeatureLabels = {
     balancePrefix: "ਬਾਕੀ",
     riskGreen: "Green · ਸਮੇਂ ਸਿਰ",
     riskAmber: "Amber · ਧਿਆਨ",
-    riskRed: "Red · ਬਕਾਇਆ"
+    riskRed: "Red · ਬਕਾਇਆ",
+    highToLowBadge: "ਕ੍ਰਮ: ਵੱਧ ਤੋਂ ਘੱਟ ਬਾਕੀ ਉਧਾਰ",
+    loadingStatement: "ਖਾਤਾ ਵੇਰਵਾ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ...",
+    noLedgerEntries: "ਹਾਲੇ ਕੋਈ ਐਂਟਰੀ ਨਹੀਂ ਹੈ।",
+    noRecentBills: "ਹਾਲੇ ਕੋਈ ਹਾਲੀਆ ਬਿੱਲ ਨਹੀਂ।",
+    scanUpiQr: "ਭੁਗਤਾਨ ਲਈ UPI QR ਸਕੈਨ ਕਰੋ",
+    totalLabel: "ਕੁੱਲ",
+    udhaarLabel: "ਉਧਾਰ",
+    dateLabel: "ਤਾਰੀਖ਼"
   },
   inventory: {
     title: "ਸਟਾਕ, FEFO ਤੇ ਖੁੱਲ੍ਹੇ ਡੱਬੇ",
@@ -312,7 +320,13 @@ export const PA_LABELS: FeatureLabels = {
     voiceStockSampleChip1: "2 ਬੋਰੀ ਚਾਵਲ 1800",
     voiceStockSampleChip2: "10 ਪੈਕ ਦੁੱਧ 500",
     voiceStockConfirmBtn: "ਸਟਾਕ ਵਿੱਚ ਜੋੜੋ",
-    voiceStockCancelBtn: "ਹਟਾਓ"
+    voiceStockCancelBtn: "ਹਟਾਓ",
+    catalogListTitle: "ਦੁਕਾਨ ਦੀਆਂ ਸਾਰੀਆਂ ਚੀਜ਼ਾਂ ਅਤੇ MRP",
+    catalogSearchPlaceholder: "ਨਾਮ ਨਾਲ ਆਈਟਮ ਖੋਜੋ...",
+    mrpLabel: "ਵਿਕਰੀ MRP",
+    costLabel: "ਲਾਗਤ",
+    editMrpBtn: "MRP ਬਦਲੋ",
+    saveMrpBtn: "MRP ਸੇਵ ਕਰੋ"
   },
   galla: {
     title: "ਗੱਲਾ ਨਕਦੀ ਤੇ ਦਿਨ ਬੰਦ (EOD)",
@@ -368,7 +382,29 @@ export const PA_LABELS: FeatureLabels = {
     statusExecuted: "ਲਾਗੂ",
     statusApproved: "ਮਨਜ਼ੂਰ",
     statusDismissed: "ਰੱਦ",
-    statusExpired: "ਸਮਾਪਤ"
+    statusExpired: "ਸਮਾਪਤ",
+    batchLabel: "ਬੈਚ",
+    stockLabel: "ਮੌਜੂਦਾ ਸਟਾਕ",
+    supplierLabel: "ਸਪਲਾਇਰ",
+    estCostLabel: "ਅੰਦਾਜ਼ਨ ਲਾਗਤ",
+    lockedCapitalLabel: "ਫਸੀ ਪੂੰਜੀ",
+    dueSinceLabel: "ਬਕਾਇਆ ਤਾਰੀਖ਼",
+    orderQtyLabel: "ਆਰਡਰ ਮਾਤਰਾ",
+    daysLeftSuffix: "ਦਿਨ ਬਾਕੀ",
+    expiredDaysAgoSuffix: "ਦਿਨ ਪਹਿਲਾਂ ਸਮਾਪਤ",
+    expiresTodayLabel: "ਅੱਜ ਸਮਾਪਤ ਹੋ ਰਿਹਾ ਹੈ",
+    zeroSales30dLabel: "30 ਦਿਨਾਂ ਵਿੱਚ 0 ਵਿਕਰੀ",
+    clearancePrefix: "ਕਲੀਅਰੈਂਸ ਛੋਟ",
+    restockPrefix: "ਨਵਾਂ ਸਟਾਕ ਆਰਡਰ",
+    priceAdvisoryPrefix: "ਭਾਅ ਸਮੀਖਿਆ",
+    overdueUdhaarPrefix: "ਬਕਾਇਆ ਉਧਾਰ ਵਸੂਲੀ",
+    approvedSandboxNotice: "ਸੈਂਡਬਾਕਸ ਵਿੱਚ ਮਨਜ਼ੂਰ ਅਤੇ ਲਾਗੂ ਕੀਤਾ ਗਿਆ।",
+    dismissedSandboxNotice: "ਸੈਂਡਬਾਕਸ ਵਿੱਚ ਰੱਦ ਕੀਤਾ ਗਿਆ।",
+    approvedLiveNotice: "ਸਲਾਹ ਮਨਜ਼ੂਰ ਅਤੇ ਲਾਈਵ ਲਾਗੂ ਹੋ ਗਈ।",
+    dismissedLiveNotice: "ਸਲਾਹ ਰੱਦ ਕਰ ਦਿੱਤੀ ਗਈ।",
+    connectOnlineNotice: "ਮਨਜ਼ੂਰ ਜਾਂ ਰੱਦ ਕਰਨ ਲਈ ਆਨਲਾਈਨ ਜੁੜੋ।",
+    overrideInvalidError: "ਨਵਾਂ ਭਾਅ ₹0.00 ਤੋਂ ਵੱਧ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।",
+    updateFailedError: "ਕੋਪਾਇਲਟ ਕਾਰਵਾਈ ਅੱਪਡੇਟ ਨਹੀਂ ਹੋ ਸਕੀ।"
   }
 };
 
@@ -641,7 +677,15 @@ export const BN_LABELS: FeatureLabels = {
     balancePrefix: "বাকি",
     riskGreen: "Green · সময়মতো",
     riskAmber: "Amber · সতর্কতা",
-    riskRed: "Red · বকেয়া"
+    riskRed: "Red · বকেয়া",
+    highToLowBadge: "ক্রম: বেশি থেকে কম বাকি ধার",
+    loadingStatement: "হিসাব লোড হচ্ছে...",
+    noLedgerEntries: "এখনও কোনো লেনদেন নেই।",
+    noRecentBills: "এখনও কোনো সাম্প্রতিক বিল যুক্ত নেই।",
+    scanUpiQr: "পেমেন্ট করতে UPI QR স্ক্যান করুন",
+    totalLabel: "মোট",
+    udhaarLabel: "ধার",
+    dateLabel: "তারিখ"
   },
   inventory: {
     title: "স্টক, FEFO ও খোলা পাত্র",
@@ -684,7 +728,13 @@ export const BN_LABELS: FeatureLabels = {
     voiceStockSampleChip1: "২ বস্তা চাল ১৮০০",
     voiceStockSampleChip2: "১০ প্যাক দুধ ৫০০",
     voiceStockConfirmBtn: "স্টকে যোগ করুন",
-    voiceStockCancelBtn: "মুছুন"
+    voiceStockCancelBtn: "মুছুন",
+    catalogListTitle: "দোকানের সমস্ত পণ্য ও MRP",
+    catalogSearchPlaceholder: "নাম দিয়ে পণ্য খুঁজুন...",
+    mrpLabel: "বিক্রয় MRP",
+    costLabel: "ক্রয় মূল্য",
+    editMrpBtn: "MRP বদলান",
+    saveMrpBtn: "MRP সেভ করুন"
   },
   galla: {
     title: "গাল্লা ক্যাশ ও দিন শেষ (EOD)",
@@ -740,7 +790,29 @@ export const BN_LABELS: FeatureLabels = {
     statusExecuted: "প্রয়োগ",
     statusApproved: "অনুমোদিত",
     statusDismissed: "বাতিল",
-    statusExpired: "মেয়াদোত্তীর্ণ"
+    statusExpired: "মেয়াদোত্তীর্ণ",
+    batchLabel: "ব্যাচ",
+    stockLabel: "বর্তমান স্টক",
+    supplierLabel: "সরবরাহকারী",
+    estCostLabel: "আনুমানিক খরচ",
+    lockedCapitalLabel: "আটকে থাকা পুঁজি",
+    dueSinceLabel: "বকেয়া তারিখ",
+    orderQtyLabel: "অর্ডার পরিমাণ",
+    daysLeftSuffix: "দিন বাকি",
+    expiredDaysAgoSuffix: "দিন আগে মেয়াদ শেষ",
+    expiresTodayLabel: "আজ মেয়াদ শেষ হচ্ছে",
+    zeroSales30dLabel: "৩০ দিনে ০ বিক্রি",
+    clearancePrefix: "ক্লিয়ারেন্স ছাড়",
+    restockPrefix: "নতুন স্টক অর্ডার",
+    priceAdvisoryPrefix: "দাম পর্যালোচনা",
+    overdueUdhaarPrefix: "বকেয়া ধার আদায়",
+    approvedSandboxNotice: "স্যান্ডবক্সে অনুমোদিত ও প্রয়োগ করা হয়েছে।",
+    dismissedSandboxNotice: "স্যান্ডবক্সে বাতিল করা হয়েছে।",
+    approvedLiveNotice: "পরামর্শ অনুমোদিত ও লাইভ প্রয়োগ হয়েছে।",
+    dismissedLiveNotice: "পরামর্শ বাতিল করা হয়েছে।",
+    connectOnlineNotice: "অনুমোদন বা বাতিল করতে অনলাইনে যুক্ত হন।",
+    overrideInvalidError: "নতুন দাম ₹0.00-এর বেশি হতে হবে।",
+    updateFailedError: "কোপাইলট পদক্ষেপ আপডেট করা যায়নি।"
   }
 };
 
@@ -1013,7 +1085,15 @@ export const KN_LABELS: FeatureLabels = {
     balancePrefix: "ಬಾಕಿ",
     riskGreen: "Green · ಸಮಯಕ್ಕೆ",
     riskAmber: "Amber · ಗಮನಿಸಿ",
-    riskRed: "Red · ಬಾಕಿ"
+    riskRed: "Red · ಬಾಕಿ",
+    highToLowBadge: "ಕ್ರಮ: ಹೆಚ್ಚು ಇಂದ ಕಡಿಮೆ ಬಾಕಿ ಉದ್ರಿ",
+    loadingStatement: "ಖಾತೆ ವಿವರ ಲೋಡ್ ಆಗುತ್ತಿದೆ...",
+    noLedgerEntries: "ಇನ್ನೂ ಯಾವುದೇ ನಮೂದುಗಳಿಲ್ಲ.",
+    noRecentBills: "ಇನ್ನೂ ಯಾವುದೇ ಬಿಲ್‌ಗಳು ಲಿಂಕ್ ಆಗಿಲ್ಲ.",
+    scanUpiQr: "ಪಾವತಿಸಲು UPI QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
+    totalLabel: "ಒಟ್ಟು",
+    udhaarLabel: "ಉದ್ರಿ",
+    dateLabel: "ದಿನಾಂಕ"
   },
   inventory: {
     title: "ಸ್ಟಾಕ್, FEFO ಮತ್ತು ಬಿಡಿ ಡಬ್ಬಿಗಳು",
@@ -1056,7 +1136,13 @@ export const KN_LABELS: FeatureLabels = {
     voiceStockSampleChip1: "2 ಚೀಲ ಅಕ್ಕಿ 1800",
     voiceStockSampleChip2: "10 ಪ್ಯಾಕ್ ಹಾಲು 500",
     voiceStockConfirmBtn: "ಸ್ಟಾಕ್‌ಗೆ ಸೇರಿಸಿ",
-    voiceStockCancelBtn: "ತೆರವುಗೊಳಿಸಿ"
+    voiceStockCancelBtn: "ತೆರವುಗೊಳಿಸಿ",
+    catalogListTitle: "ಅಂಗಡಿಯ ಎಲ್ಲಾ ವಸ್ತುಗಳು ಮತ್ತು MRP",
+    catalogSearchPlaceholder: "ಹೆಸರಿನಿಂದ ವಸ್ತು ಹುಡುಕಿ...",
+    mrpLabel: "ಮಾರಾಟ MRP",
+    costLabel: "ಖರೀದಿ ಬೆಲೆ",
+    editMrpBtn: "MRP ಬದಲಾಯಿಸಿ",
+    saveMrpBtn: "MRP ಉಳಿಸಿ"
   },
   galla: {
     title: "ಗಲ್ಲಾ ನಗದು ಮತ್ತು ದಿನಾಂತ್ಯ (EOD)",
@@ -1112,6 +1198,28 @@ export const KN_LABELS: FeatureLabels = {
     statusExecuted: "ಜಾರಿ",
     statusApproved: "ಅನುಮೋದಿತ",
     statusDismissed: "ರದ್ದು",
-    statusExpired: "ಅವಧಿ ಮುಗಿದಿದೆ"
+    statusExpired: "ಅವಧಿ ಮುಗಿದಿದೆ",
+    batchLabel: "ಬ್ಯಾಚ್",
+    stockLabel: "ಪ್ರಸ್ತುತ ಸ್ಟಾಕ್",
+    supplierLabel: "ಸರಬರಾಜುದಾರರು",
+    estCostLabel: "ಅಂದಾಜು ವೆಚ್ಚ",
+    lockedCapitalLabel: "ಸಿಕ್ಕಿಹಾಕಿಕೊಂಡ ಬಂಡವಾಳ",
+    dueSinceLabel: "ಬಾಕಿ ದಿನಾಂಕ",
+    orderQtyLabel: "ಆರ್ಡರ್ ಪ್ರಮಾಣ",
+    daysLeftSuffix: "ದಿನ ಬಾಕಿ",
+    expiredDaysAgoSuffix: "ದಿನಗಳ ಹಿಂದೆ ಅವಧಿ ಮುಗಿದಿದೆ",
+    expiresTodayLabel: "ಇಂದು ಅವಧಿ ಮುಗಿಯುತ್ತದೆ",
+    zeroSales30dLabel: "30 ದಿನಗಳಲ್ಲಿ 0 ಮಾರಾಟ",
+    clearancePrefix: "ಕ್ಲಿಯರೆನ್ಸ್ ರಿಯಾಯಿತಿ",
+    restockPrefix: "ಹೊಸ ಸ್ಟಾಕ್ ಆರ್ಡರ್",
+    priceAdvisoryPrefix: "ಬೆಲೆ ಪರಿಶೀಲನೆ",
+    overdueUdhaarPrefix: "ಬಾಕಿ ಉದ್ರಿ ವಸೂಲಿ",
+    approvedSandboxNotice: "ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್‌ನಲ್ಲಿ ಅನುಮೋದಿಸಿ ಅನ್ವಯಿಸಲಾಗಿದೆ.",
+    dismissedSandboxNotice: "ಸ್ಯಾಂಡ್‌ಬಾಕ್ಸ್‌ನಲ್ಲಿ ತಿರಸ್ಕರಿಸಲಾಗಿದೆ.",
+    approvedLiveNotice: "ಸಲಹೆ ಅನುಮೋದಿಸಿ ಲೈವ್ ಅನ್ವಯಿಸಲಾಗಿದೆ.",
+    dismissedLiveNotice: "ಸಲಹೆ ತಿರಸ್ಕರಿಸಲಾಗಿದೆ.",
+    connectOnlineNotice: "ಅನುಮೋದಿಸಲು ಅಥವಾ ತಿರಸ್ಕರಿಸಲು ಆನ್‌ಲೈನ್ ಸಂಪರ್ಕಿಸಿ.",
+    overrideInvalidError: "ಹೊಸ ಬೆಲೆ ₹0.00 ಕ್ಕಿಂತ ಹೆಚ್ಚಿರಬೇಕು.",
+    updateFailedError: "ಕೋಪೈಲಟ್ ಕ್ರಿಯೆ ನವೀಕರಿಸಲು ವಿಫಲವಾಗಿದೆ."
   }
 };

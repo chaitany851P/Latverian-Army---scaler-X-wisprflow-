@@ -30,7 +30,8 @@ export type NonSaleMutationKind =
   | "CREATE_PURCHASE"
   | "VOID_INVOICE"
   | "LOOSE_BIN_EMPTY"
-  | "TOGGLE_SEASONAL";
+  | "TOGGLE_SEASONAL"
+  | "UPDATE_MRP";
 
 export type MutationSyncStatus = "pending" | "syncing" | "synced" | "needs_attention";
 

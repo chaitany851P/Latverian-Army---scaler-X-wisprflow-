@@ -22,6 +22,7 @@ import type {
   ShopOnboardingResponse,
   ShopSummary,
   ToggleSeasonalRequest,
+  UpdateProductMrpRequest,
   VoidInvoiceRequest,
   VoidInvoiceResponse
 } from "@voicekhata/shared";
@@ -378,6 +379,19 @@ export async function toggleProductSeasonal(
 ): Promise<{ productId?: string; isSeasonal?: boolean; seasonalSnoozedUntil?: string | null }> {
   return apiFetch<{ productId?: string; isSeasonal?: boolean; seasonalSnoozedUntil?: string | null }>(
     `/api/v1/inventory/products/${encodeURIComponent(productId)}/seasonal`,
+    {
+      method: "PATCH",
+      body
+    }
+  );
+}
+
+export async function updateProductMrp(
+  productId: string,
+  body: UpdateProductMrpRequest
+): Promise<{ productId?: string; canonicalName?: string; sellPricePaise?: number }> {
+  return apiFetch<{ productId?: string; canonicalName?: string; sellPricePaise?: number }>(
+    `/api/v1/inventory/products/${encodeURIComponent(productId)}/mrp`,
     {
       method: "PATCH",
       body

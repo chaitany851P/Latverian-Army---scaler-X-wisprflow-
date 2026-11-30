@@ -241,6 +241,14 @@ export interface FeatureLabels {
     riskGreen: string;
     riskAmber: string;
     riskRed: string;
+    highToLowBadge: string;
+    loadingStatement: string;
+    noLedgerEntries: string;
+    noRecentBills: string;
+    scanUpiQr: string;
+    totalLabel: string;
+    udhaarLabel: string;
+    dateLabel: string;
   };
   inventory: {
     title: string;
@@ -284,6 +292,12 @@ export interface FeatureLabels {
     voiceStockSampleChip2: string;
     voiceStockConfirmBtn: string;
     voiceStockCancelBtn: string;
+    catalogListTitle: string;
+    catalogSearchPlaceholder: string;
+    mrpLabel: string;
+    costLabel: string;
+    editMrpBtn: string;
+    saveMrpBtn: string;
   };
   galla: {
     title: string;
@@ -340,5 +354,27 @@ export interface FeatureLabels {
     statusApproved: string;
     statusDismissed: string;
     statusExpired: string;
+    batchLabel: string;
+    stockLabel: string;
+    supplierLabel: string;
+    estCostLabel: string;
+    lockedCapitalLabel: string;
+    dueSinceLabel: string;
+    orderQtyLabel: string;
+    daysLeftSuffix: string;
+    expiredDaysAgoSuffix: string;
+    expiresTodayLabel: string;
+    zeroSales30dLabel: string;
+    clearancePrefix: string;
+    restockPrefix: string;
+    priceAdvisoryPrefix: string;
+    overdueUdhaarPrefix: string;
+    approvedSandboxNotice: string;
+    dismissedSandboxNotice: string;
+    approvedLiveNotice: string;
+    dismissedLiveNotice: string;
+    connectOnlineNotice: string;
+    overrideInvalidError: string;
+    updateFailedError: string;
   };
 }

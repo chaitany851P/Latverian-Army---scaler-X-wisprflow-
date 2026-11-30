@@ -25,6 +25,7 @@ import {
   decideCopilotAction,
   fetchCopilotDaily
 } from "../../lib/api-client";
+import { formatCopilotAction } from "../../messages/copilot-formatter";
 import { getFeatureLabels } from "../../messages/feature-translations";
 import type { AppLocale } from "../../messages/translations";
 
@@ -51,11 +52,14 @@ function buildSandboxCopilot(): CopilotDailyResponse {
         status: "PENDING",
         dedupeKey: `clearance-${today}`,
         payload: {
-          title: "20% Clearance on Amul Taaza 500ml (Batch B-204 expires in 3 days)",
-          productName: "Amul Taaza Milk 500ml",
+          canonicalName: "Amul Taaza Milk 500ml",
+          batchNo: "B-204",
+          daysLeft: 3,
+          discountPercent: 20,
           currentPricePaise: 2800,
           suggestedPricePaise: 2200,
-          qtyRemainingBase: 8
+          qtyRemainingBase: 8,
+          unitLabel: "pack"
         },
         createdAt: now
       },
@@ -65,10 +69,13 @@ function buildSandboxCopilot(): CopilotDailyResponse {
         status: "PENDING",
         dedupeKey: `price-${today}`,
         payload: {
-          title: "Toor Dal wholesale cost rose +₹8/kg — review shelf MRP",
-          productName: "Toor Dal (Loose)",
+          canonicalName: "Toor Dal (Loose)",
           currentPricePaise: 14500,
-          suggestedPricePaise: 15200
+          suggestedPricePaise: 15200,
+          lockedCapitalPaise: 58000,
+          availableQtyBase: 4,
+          unitLabel: "kg",
+          reason: "0 sales in 30 days"
         },
         createdAt: now
       },
@@ -78,9 +85,10 @@ function buildSandboxCopilot(): CopilotDailyResponse {
         status: "PENDING",
         dedupeKey: `restock-${today}`,
         payload: {
-          title: "Low stock velocity alert: Sugar / Khaand below 3-day cover",
-          productName: "Sugar / Khaand (Loose)",
-          suggestedOrderQty: "30 kg"
+          canonicalName: "Sugar / Khaand (Loose)",
+          supplierName: "Local Wholesale Mandi",
+          suggestedOrderQty: "30 kg",
+          estimatedCostPaise: 132000
         },
         createdAt: now
       },
@@ -90,34 +98,15 @@ function buildSandboxCopilot(): CopilotDailyResponse {
         status: "PENDING",
         dedupeKey: `udhaar-${today}`,
         payload: {
-          title: "Ramesh (Gali 3) overdue ₹1,250 beyond monthly billing cycle",
-          customerName: "Ramesh (Gali 3)",
-          overduePaise: 125000
+          displayName: "Ramesh (Gali 3)",
+          balancePaise: 125000,
+          creditLimitPaise: 200000,
+          oldestDueDate: today
         },
         createdAt: now
       }
     ]
   };
-}
-
-function readPayloadString(payload: Record<string, unknown>, keys: string[]): string | null {
-  for (const k of keys) {
-    const val = payload[k];
-    if (typeof val === "string" && val.trim()) {
-      return val.trim();
-    }
-  }
-  return null;
-}
-
-function readPayloadPaise(payload: Record<string, unknown>, keys: string[]): number | null {
-  for (const k of keys) {
-    const val = payload[k];
-    if (typeof val === "number" && Number.isFinite(val)) {
-      return Math.round(val);
-    }
-  }
-  return null;
 }
 
 export function CopilotTab({
@@ -180,7 +169,7 @@ export function CopilotTab({
       if (rawOverride) {
         const val = Number(rawOverride);
         if (!Number.isFinite(val) || val <= 0) {
-          setErrorMsg("Override price must be greater than ₹0.00.");
+          setErrorMsg(labels.copilot.overrideInvalidError);
           return;
         }
         overridePricePaise = rupeesToPaise(val);
@@ -202,14 +191,14 @@ export function CopilotTab({
       }));
       setNotice(
         decision === "APPROVED"
-          ? "Approved & applied in Local Sandbox."
-          : "Dismissed in Local Sandbox."
+          ? labels.copilot.approvedSandboxNotice
+          : labels.copilot.dismissedSandboxNotice
       );
       return;
     }
 
     if (!isOnline) {
-      setErrorMsg("Connect online to approve or dismiss Morning Copilot advisories.");
+      setErrorMsg(labels.copilot.connectOnlineNotice);
       return;
     }
 
@@ -223,11 +212,11 @@ export function CopilotTab({
       await onDataChanged?.();
       setNotice(
         decision === "APPROVED"
-          ? "Advisory approved and applied cleanly."
-          : "Advisory dismissed."
+          ? labels.copilot.approvedLiveNotice
+          : labels.copilot.dismissedLiveNotice
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to update copilot action.");
+      setErrorMsg(err instanceof Error ? err.message : labels.copilot.updateFailedError);
     } finally {
       setBusyActionId(null);
     }
@@ -412,24 +401,8 @@ export function CopilotTab({
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {filteredActions.map((action) => {
-            const title =
-              readPayloadString(action.payload, [
-                "title",
-                "summary",
-                "message",
-                "productName",
-                "customerName"
-              ]) ?? `${action.actionType} (${action.dedupeKey})`;
-            const currentPaise = readPayloadPaise(action.payload, [
-              "currentPricePaise",
-              "sellPricePaise",
-              "overduePaise"
-            ]);
-            const suggestedPaise = readPayloadPaise(action.payload, [
-              "suggestedPricePaise",
-              "newPricePaise",
-              "clearancePricePaise"
-            ]);
+            const formatted = formatCopilotAction(action, locale);
+            const { currentPaise, suggestedPaise } = formatted;
             const supportsPriceOverride =
               action.status === "PENDING" &&
               (action.actionType === "PRICE_ADVISORY" ||
@@ -447,7 +420,27 @@ export function CopilotTab({
                     {renderStatusBadge(action.status)}
                   </div>
 
-                  <h3 className="text-base font-bold leading-snug text-stone-950">{title}</h3>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-bold leading-snug text-stone-950">
+                      {formatted.title}
+                    </h3>
+                    {formatted.subtitle ? (
+                      <p className="text-xs font-semibold text-amber-800">{formatted.subtitle}</p>
+                    ) : null}
+                  </div>
+
+                  {formatted.detailChips.length > 0 ? (
+                    <div className="vk-mono-num flex flex-wrap gap-1.5">
+                      {formatted.detailChips.map((chip) => (
+                        <span
+                          key={`${chip.label}-${chip.value}`}
+                          className="rounded-lg border border-stone-200 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-stone-700"
+                        >
+                          <strong className="text-stone-900">{chip.label}:</strong> {chip.value}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
 
                   {(currentPaise !== null || suggestedPaise !== null) ? (
                     <div className="vk-mono-num flex flex-wrap gap-4 rounded-xl border border-stone-200/80 bg-[#F7F6F2] px-3.5 py-2.5 text-xs text-stone-700">
