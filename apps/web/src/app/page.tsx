@@ -1,5 +1,5 @@
-import { ShopWorkspace } from "../features/shell/shop-workspace";
+import { CounterRouteView } from "../features/shell/route-views";
 
 export default function HomePage() {
-  return <ShopWorkspace />;
+  return <CounterRouteView />;
 }

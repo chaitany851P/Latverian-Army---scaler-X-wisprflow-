@@ -198,7 +198,7 @@ export function OfflineSyncDrawer({
             )}
             <span className="text-stone-400">·</span>
             <span className="text-xs font-medium text-stone-600">
-              {isAuthenticated ? "Live Shop" : labels.sync.sandboxModeLabel}
+              {isAuthenticated ? labels.common.liveShop : labels.sync.sandboxModeLabel}
             </span>
           </div>
 

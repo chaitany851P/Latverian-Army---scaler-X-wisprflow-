@@ -223,7 +223,7 @@ export function ExpenseConfirmCard({
                   : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"
               }`}
             >
-              {cat === "CASH_EXPENSE" ? "Shop Expense" : "Owner Draw"}
+              {cat === "CASH_EXPENSE" ? labels.galla.shopExpenseBtn : labels.galla.ownerDrawBtn}
             </button>
           ))}
           {(["CASH", "UPI"] as const).map((mode) => (
@@ -244,7 +244,9 @@ export function ExpenseConfirmCard({
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <label className="block space-y-1">
-            <span className="text-xs font-semibold text-stone-700">Amount (₹)</span>
+            <span className="text-xs font-semibold text-stone-700">
+              {labels.common.amountRupees}
+            </span>
             <input
               type="number"
               min={0.01}
@@ -255,7 +257,9 @@ export function ExpenseConfirmCard({
             />
           </label>
           <label className="block space-y-1 sm:col-span-2">
-            <span className="text-xs font-semibold text-stone-700">Description</span>
+            <span className="text-xs font-semibold text-stone-700">
+              {labels.common.description}
+            </span>
             <input
               type="text"
               maxLength={240}
@@ -279,7 +283,7 @@ export function ExpenseConfirmCard({
           className="min-h-[46px] w-full px-5 text-sm font-bold"
         >
           <Receipt className="h-4 w-4" aria-hidden="true" />
-          {isSaving ? "Saving..." : labels.counter.confirmExpenseBtn}
+          {isSaving ? labels.common.saving : labels.counter.confirmExpenseBtn}
         </Button>
       </div>
     );
@@ -379,7 +383,9 @@ export function ExpenseConfirmCard({
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <label className="block space-y-1">
-          <span className="text-xs font-semibold text-stone-700">Supplier Name (Optional)</span>
+          <span className="text-xs font-semibold text-stone-700">
+            {labels.counter.supplierOptional}
+          </span>
           <input
             type="text"
             maxLength={120}
@@ -391,7 +397,9 @@ export function ExpenseConfirmCard({
         </label>
         {draft.items.length === 0 ? (
           <label className="block space-y-1">
-            <span className="text-xs font-semibold text-stone-700">Purchase Cost (₹)</span>
+            <span className="text-xs font-semibold text-stone-700">
+              {labels.counter.purchaseCostLabel}
+            </span>
             <input
               type="number"
               min={0.01}
@@ -404,9 +412,11 @@ export function ExpenseConfirmCard({
         ) : (
           <div className="vk-mono-num flex flex-col justify-center rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-stone-700">
             <span className="font-bold text-stone-950">
-              {draft.items.length} SKU(s) matched
+              {draft.items.length} {labels.counter.skusMatchedSuffix}
             </span>
-            <span>Total Cost: ₹{formatPaiseAsRupees(parsed.subtotalPaise)}</span>
+            <span>
+              {labels.counter.totalCostLabel}: ₹{formatPaiseAsRupees(parsed.subtotalPaise)}
+            </span>
           </div>
         )}
       </div>
@@ -424,7 +434,7 @@ export function ExpenseConfirmCard({
         className="min-h-[46px] w-full px-5 text-sm font-bold"
       >
         <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-        {isSaving ? "Saving..." : labels.counter.confirmPurchaseBtn}
+        {isSaving ? labels.common.saving : labels.counter.confirmPurchaseBtn}
       </Button>
     </div>
   );

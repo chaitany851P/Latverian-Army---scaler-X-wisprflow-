@@ -24,20 +24,14 @@ interface OnboardingWizardProps {
   onContinueSandbox: () => void;
 }
 
-const PRESET_OPTIONS: Array<{ value: StorePreset; label: string }> = [
-  { value: "kirana", label: "Kirana & Grocery" },
-  { value: "dairy", label: "Dairy & Milk Booth" },
-  { value: "produce", label: "Sabzi / Fruits & Produce" },
-  { value: "stationery", label: "Stationery & Books" },
-  { value: "general", label: "General Store" },
-  { value: "mini_supermarket", label: "Mini Supermarket" }
+const PRESET_OPTIONS: StorePreset[] = [
+  "kirana",
+  "dairy",
+  "produce",
+  "stationery",
+  "general",
+  "mini_supermarket"
 ];
-
-const GST_MODE_LABELS: Record<GstMode, string> = {
-  unregistered: "Unregistered (No GSTIN)",
-  composition: "Composition Scheme",
-  regular: "Regular GST Registered"
-};
 
 export function OnboardingWizard({
   locale,
@@ -129,7 +123,7 @@ export function OnboardingWizard({
       <div className="flex items-start justify-between gap-3 border-b border-stone-200 pb-4">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-            60-Second Store Provisioning
+            {labels.onboarding.badge}
           </span>
           <h2 className="mt-1 text-xl font-extrabold tracking-tight text-stone-950">
             {labels.onboarding.title}
@@ -143,7 +137,7 @@ export function OnboardingWizard({
           className="min-h-[42px] shrink-0 px-3 text-xs"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Login
+          {labels.common.login}
         </Button>
       </div>
 
@@ -211,20 +205,20 @@ export function OnboardingWizard({
             {labels.onboarding.presetLabel}
           </span>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {PRESET_OPTIONS.map((opt) => {
-              const selected = presetType === opt.value;
+            {PRESET_OPTIONS.map((presetVal) => {
+              const selected = presetType === presetVal;
               return (
                 <button
-                  key={opt.value}
+                  key={presetVal}
                   type="button"
-                  onClick={() => setPresetType(opt.value)}
+                  onClick={() => setPresetType(presetVal)}
                   className={`cursor-pointer rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-all active:scale-[0.985] ${
                     selected
                       ? "border-emerald-700 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-700"
                       : "border-stone-200 bg-[#F7F6F2] text-stone-700 hover:border-stone-300 hover:bg-stone-100"
                   }`}
                 >
-                  {opt.label}
+                  {labels.presets[presetVal]}
                 </button>
               );
             })}
@@ -274,11 +268,9 @@ export function OnboardingWizard({
               onChange={(e) => setGstMode(GstModeSchema.parse(e.target.value))}
               className="min-h-[46px] w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-900 focus:border-emerald-700 focus:outline-none"
             >
-              {GstModeSchema.options.map((mode) => (
-                <option key={mode} value={mode}>
-                  {GST_MODE_LABELS[mode]}
-                </option>
-              ))}
+              <option value="unregistered">{labels.onboarding.gstUnregistered}</option>
+              <option value="composition">{labels.onboarding.gstComposition}</option>
+              <option value="regular">{labels.onboarding.gstRegular}</option>
             </select>
           </label>
 

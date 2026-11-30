@@ -356,7 +356,7 @@ export function QueryResultCard({
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-stone-600">Checking live store ledger...</p>
+        <p className="text-sm text-stone-600">{labels.counter.checkingLedger}</p>
       ) : null}
 
       {errorMsg ? (
@@ -370,7 +370,7 @@ export function QueryResultCard({
           {result.totalPaise !== undefined ? (
             <div className="rounded-xl border border-stone-200 bg-white px-4 py-3">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                Total / Amount
+                {labels.common.totalAmount}
               </p>
               <p className="vk-mono-num mt-0.5 text-2xl font-extrabold text-stone-950">
                 {isVeiled ? "₹ ••••" : `₹${formatPaiseAsRupees(result.totalPaise)}`}
@@ -379,7 +379,7 @@ export function QueryResultCard({
           ) : null}
 
           <div className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-800">
-            {isVeiled ? "Private shop figure hidden — tap Show Private Answer to view." : result.summaryText}
+            {isVeiled ? labels.counter.privateHiddenHint : result.summaryText}
           </div>
 
           {result.rows.length > 0 && !isVeiled ? (
