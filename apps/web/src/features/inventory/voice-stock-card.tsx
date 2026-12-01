@@ -170,7 +170,31 @@ export function VoiceStockCard({
     setSpeechStatus(null);
     const SpeechRec = getSpeechRecognitionConstructor();
 
-    if (SpeechRec && typeof navigator !== "undefined" && !navigator.mediaDevices?.getUserMedia) {
+    let stream: MediaStream | null = null;
+    let audioCtx: AudioContext | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioCtx = new AudioContext();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      analyserIntervalRef.current = window.setInterval(() => {
+        analyser.getByteFrequencyData(dataArray);
+        const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+        setMicLevel(Math.min(100, Math.round((avg / 128) * 100)));
+      }, 100);
+    } catch {
+      if (!SpeechRec) {
+        setSpeechStatus("Mic access denied or unavailable.");
+        setIsListening(false);
+        return;
+      }
+    }
+
+    if (SpeechRec) {
       const rec = new SpeechRec();
       rec.lang = localeCfg.speechLang;
       rec.continuous = false;
@@ -183,110 +207,82 @@ export function VoiceStockCard({
           handleParseStock(spoken);
         }
       };
-      rec.onend = () => setIsListening(false);
-      rec.onerror = () => setIsListening(false);
+      rec.onend = () => {
+        if (audioCtx) void audioCtx.close().catch(() => undefined);
+        stopRecording();
+      };
+      rec.onerror = (ev) => {
+        if (audioCtx) void audioCtx.close().catch(() => undefined);
+        setSpeechStatus(`Mic error: ${ev.error}`);
+        stopRecording();
+      };
       recognitionRef.current = rec;
       setIsListening(true);
       rec.start();
       return;
     }
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-      const audioCtx = new AudioContext();
-      const source = audioCtx.createMediaStreamSource(stream);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
-      analyserIntervalRef.current = window.setInterval(() => {
-        analyser.getByteFrequencyData(dataArray);
-        const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
-        setMicLevel(Math.min(100, Math.round((avg / 128) * 100)));
-      }, 100);
-
-      if (typeof MediaRecorder !== "undefined") {
-        audioChunksRef.current = [];
-        const recorder = new MediaRecorder(stream);
-        recorder.ondataavailable = (ev) => {
-          if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
-        };
-        recorder.onstop = async () => {
-          void audioCtx.close();
-          if (audioChunksRef.current.length > 0 && isAuthenticated) {
-            const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
-            const fd = new FormData();
-            fd.append("audio", blob, "restock.webm");
-            fd.append("languageCode", localeCfg.speechLang);
-            fd.append("preset", preset);
-            const tok = getAuthSession()?.token;
-            try {
-              const res = await fetch(`${API_URL}/api/v1/voice/parse`, {
-                method: "POST",
-                ...(tok ? { headers: { Authorization: `Bearer ${tok}` } } : {}),
-                body: fd
-              });
-              if (res.ok) {
-                const json = (await res.json()) as {
-                  transcript?: string;
-                  draft?: TransactionDraft;
-                  englishSummary?: string;
-                  subtotalPaise?: number;
-                };
-                if (json.transcript) {
-                  setTranscript(json.transcript);
-                }
-                if (json.draft) {
-                  applyParsedDraft(
-                    json.transcript ?? transcript,
-                    json.draft,
-                    json.englishSummary ?? "",
-                    json.subtotalPaise ?? 0
-                  );
-                  return;
-                }
+    if (typeof MediaRecorder !== "undefined" && stream) {
+      audioChunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        if (audioCtx) void audioCtx.close().catch(() => undefined);
+        if (audioChunksRef.current.length > 0 && isAuthenticated) {
+          const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+          const fd = new FormData();
+          fd.append("audio", blob, "restock.webm");
+          fd.append("languageCode", localeCfg.speechLang);
+          fd.append("preset", preset);
+          const tok = getAuthSession()?.token;
+          try {
+            const res = await fetch(`${API_URL}/api/v1/voice/parse`, {
+              method: "POST",
+              ...(tok ? { headers: { Authorization: `Bearer ${tok}` } } : {}),
+              body: fd
+            });
+            if (res.ok) {
+              const json = (await res.json()) as {
+                transcript?: string;
+                draft?: TransactionDraft;
+                englishSummary?: string;
+                subtotalPaise?: number;
+              };
+              if (json.transcript) {
+                setTranscript(json.transcript);
               }
-            } catch {
-              // Fall back to local parser below
+              if (json.draft) {
+                applyParsedDraft(
+                  json.transcript ?? transcript,
+                  json.draft,
+                  json.englishSummary ?? "",
+                  json.subtotalPaise ?? 0
+                );
+                return;
+              }
+            } else {
+              const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+              setSpeechStatus(errJson.error ?? `Voice ASR failed (HTTP ${res.status})`);
             }
+          } catch {
+            setSpeechStatus("Unable to reach ASR server — type restock text and press Enter.");
           }
-          if (transcript.trim()) {
-            handleParseStock(transcript);
-          }
-        };
-        mediaRecorderRef.current = recorder;
-        recorder.start();
-      }
-
-      if (SpeechRec && (!isAuthenticated || typeof MediaRecorder === "undefined")) {
-        const rec = new SpeechRec();
-        rec.lang = localeCfg.speechLang;
-        rec.continuous = false;
-        rec.interimResults = true;
-        rec.onresult = (event) => {
-          const last = event.results[event.results.length - 1];
-          const spoken = last?.[0]?.transcript ?? "";
-          setTranscript(spoken);
-          if (last?.isFinal) {
-            handleParseStock(spoken);
-          }
-        };
-        rec.onend = () => stopRecording();
-        recognitionRef.current = rec;
-        rec.start();
-      }
+        }
+        if (transcript.trim()) {
+          handleParseStock(transcript);
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
       setIsListening(true);
-    } catch {
-      setSpeechStatus("Mic access denied or unavailable.");
-      setIsListening(false);
     }
   }, [
     applyParsedDraft,
     handleParseStock,
     isAuthenticated,
     isListening,
-    locale,
     localeCfg.speechLang,
     preset,
     stopRecording,
