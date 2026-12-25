@@ -904,9 +904,9 @@ export function CounterBench(props: CounterBenchProps = {}) {
               <section aria-label={locale === "hi" ? "ऑर्डर" : "Order entry"} className="counter-entry">
                 <VoiceStrip input={voice} locale={locale} busy={parsingDraft} />
 
-                <div className="space-y-3 pt-3">
+                <div className="space-y-3 p-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-                    <div className="relative flex shrink-0 items-center justify-center sm:w-32">
+                    <div className="relative flex shrink-0 items-center justify-center sm:w-36">
                       {isListening ? (
                         <span
                           aria-hidden="true"
@@ -1453,7 +1453,13 @@ export function CounterBench(props: CounterBenchProps = {}) {
                     <FileText className="size-5 text-emerald-800" aria-hidden="true" />
                     {locale === "hi" ? "बिल" : locale === "en" ? "Current bill" : fl.counter.draftCardPrefix}
                   </h2>
-                  <div className="py-10 text-center">
+                  <div className="mx-auto max-w-xs py-9 text-center">
+                    <svg aria-hidden="true" className="mx-auto mb-4 w-28" viewBox="0 0 120 96" stroke="#103f35" strokeWidth="2.5" strokeLinejoin="round" fill="none">
+                      <circle cx="60" cy="48" r="46" fill="#def4e7" stroke="none" />
+                      <path d="M34 12h52v70l-9-6-9 6-8-6-9 6-9-6-8 6Z" fill="white" />
+                      <path d="M44 27h32M44 38h15m9 0h8M44 49h15m9 0h8M44 61h32" />
+                      <circle cx="86" cy="68" r="15" fill="#ffb548" /><path d="M79 68h14m-7-7v14"/>
+                    </svg>
                     <p className="font-semibold">{fl.counter.emptySlipTitle}</p>
                     <p className="mt-2 text-sm text-stone-600">{fl.counter.emptySlipSubtitle}</p>
                   </div>

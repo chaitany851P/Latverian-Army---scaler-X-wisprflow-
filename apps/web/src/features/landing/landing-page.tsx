@@ -1,13 +1,15 @@
 "use client";
 
-import { ArrowRight, RotateCcw, Store } from "lucide-react";
+import { useVoiceInput } from "../../lib/use-voice-input";
+import { ArrowRight, Mic, Square, RotateCcw, Store } from "lucide-react";
+import { Kirana } from "./kirana";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { formatPaiseAsRupees, parseSandboxUtterance } from "@voicekhata/shared";
 import { buttonVariants } from "../../components/ui/button";
 import { getEnterpriseLabels } from "../../messages/enterprise-labels";
-import { SUPPORTED_LOCALES, type AppLocale } from "../../messages/translations";
+import { getLocaleConfig, SUPPORTED_LOCALES, type AppLocale } from "../../messages/translations";
 import { useWorkspace } from "../shell/workspace-provider";
 
 const samples = [
@@ -20,14 +22,25 @@ function OrderPad({ hi }: { hi: boolean }) {
   const { isHydrated } = useWorkspace();
   const [sample, setSample] = useState(0);
   const [order, setOrder] = useState<string>(samples[0][1]);
+  const voice = useVoiceInput({
+    config: getLocaleConfig(sample === 2 ? "en" : "hi"),
+    context: "sample-" + sample,
+    demo: true,
+    hindiUI: hi,
+    onText: setOrder
+  });
+  const recording = voice.phase === "recording";
+  const busy = voice.phase !== "ready";
   const preview = parseSandboxUtterance(order, "kirana");
   const valid = preview.draft.intent === "SALE" && !preview.draft.ambiguousFields.length && preview.draft.items.length > 0;
   const reset = (index: number) => {
+    voice.cancel();
+    voice.clearFeedback();
     setSample(index);
     setOrder(samples[index]?.[1] ?? "");
   };
   return (
-    <section aria-label={hi ? "नमूना बिल" : "Sample bill"} className="order-pad">
+    <section aria-label={hi ? "नमूना बिल" : "Sample bill"} id="demo" className="order-pad scroll-mt-6">
       <fieldset className="min-w-0 px-5 py-6 sm:p-9" disabled={!isHydrated}>
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <label htmlFor="try-order" className="text-lg font-bold">{hi ? "ऑर्डर लिखकर देखें" : "Try an order"}</label>
@@ -40,7 +53,26 @@ function OrderPad({ hi }: { hi: boolean }) {
             aria-pressed={sample === i}
             className="min-h-11 cursor-pointer border-b-2 border-transparent text-sm font-semibold text-stone-600 aria-pressed:border-emerald-800 aria-pressed:text-emerald-900">{name}</button>)}
         </div>
-        <textarea id="try-order" rows={3} value={order} onChange={e => setOrder(e.target.value)}
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <button type="button" disabled={busy && !recording} aria-pressed={recording}
+            onClick={() => void voice.toggle()}
+            className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-xl bg-[#103f35] px-5 font-bold text-white hover:bg-emerald-800 disabled:opacity-70 aria-pressed:bg-red-700">
+            {recording ? <Square className="size-4" fill="currentColor" /> : <Mic className="size-5" />}
+            {recording ? (hi ? "रोकें" : "Stop") + " · " + voice.seconds + "s"
+              : voice.phase === "transcribing" ? (hi ? "लिख रहे हैं…" : "Transcribing…")
+              : voice.phase === "starting" ? (hi ? "माइक खोलें…" : "Allow microphone…")
+              : hi ? "ऑर्डर बोलें" : "Speak order"}
+          </button>
+          {recording && voice.mode !== "browser" && (
+            <meter aria-label={hi ? "माइक की आवाज़" : "Microphone level"} min={0} max={1}
+              value={voice.level} className="h-5 w-16 flex-1 accent-emerald-800" />
+          )}
+          {busy ? <button type="button" className="min-h-11 cursor-pointer font-semibold" onClick={voice.cancel}>{hi ? "रद्द करें" : "Cancel"}</button>
+            : <span className="text-sm font-medium">{voice.mode === "browser" ? (hi ? "ब्राउज़र माइक" : "Browser speech") : hi ? "लोकल माइक" : "Local speech"}</span>}
+        </div>
+        {voice.notice && <p role="alert" className="mb-3 rounded-lg bg-white p-3 text-sm font-semibold text-red-800">{voice.notice}</p>}
+        {voice.interim && <p className="mb-3">{voice.interim}</p>}
+        <textarea id="try-order" readOnly={busy} rows={2} value={order} onChange={e => setOrder(e.target.value)}
           className="block w-full resize-y rounded-md border border-stone-300 bg-white p-4 text-xl leading-relaxed text-stone-950"
           aria-describedby="sample-note" />
         <p id="sample-note" className="mt-3 text-sm leading-6 text-stone-600">
@@ -84,9 +116,9 @@ export function LandingPage() {
   }
 
   return (
-    <div className="storefront min-h-screen bg-[#faf9f5] text-[#172d29]">
+    <div className="storefront min-h-screen bg-[#fffaf0] text-[#172d29]">
       {/* Public Top Navigation */}
-      <header className="border-b border-stone-300">
+      <header className="border-b border-[#103f35]/15">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <Link href="/" className="flex items-center gap-3" aria-label={labels.brandName}>
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs">
@@ -126,18 +158,22 @@ export function LandingPage() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-12 sm:px-6">
-        <section className="grid gap-6 py-9 sm:py-14 lg:grid-cols-[1.3fr_1fr] lg:items-center lg:gap-16">
-          <h1 className="text-balance font-serif text-[clamp(2.5rem,5.4vw,5rem)] leading-[1.06] tracking-[-0.04em]">{labels.landing.heroTitle}</h1>
+        <section className="grid items-center gap-6 py-8 sm:py-12 md:grid-cols-2 lg:gap-14">
           <div>
-            <p className="max-w-lg text-base leading-7 text-stone-700">{labels.landing.heroSubtitle}</p>
-            <Link href="/signup" className="mt-4 inline-flex min-h-11 items-center gap-3 border-b-2 border-emerald-800 font-bold text-emerald-900">
-              {labels.landing.primaryCta}<ArrowRight className="size-5" aria-hidden="true" />
-            </Link>
+            <h1 className="max-w-[12ch] text-balance text-[clamp(2.7rem,5vw,4.6rem)] font-extrabold leading-[1.06] tracking-[-.055em] text-[#103f35]">{labels.landing.heroTitle}</h1>
+            <p className="mt-5 max-w-md text-lg leading-relaxed text-stone-700">{labels.landing.heroSubtitle}</p>
+            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+              <Link href="/signup" className="inline-flex min-h-13 items-center gap-4 rounded-xl bg-[#103f35] px-6 font-bold text-white hover:bg-emerald-800">
+                {labels.landing.primaryCta}<ArrowRight className="size-5" aria-hidden="true" />
+              </Link>
+              <a href="#demo" className="inline-flex items-center gap-2 py-3 font-bold underline decoration-emerald-700 underline-offset-4"><Mic className="size-5" aria-hidden="true" />{locale === "hi" ? "बोलकर देखें" : "Try voice billing"}</a>
+            </div>
           </div>
+          <div className="mx-auto w-full max-w-sm md:max-w-none"><Kirana /></div>
         </section>
         <OrderPad hi={locale === "hi"} />
         <section className="mt-14 grid gap-8 border-t border-stone-300 pt-10 lg:grid-cols-[1fr_2fr]">
-          <h2 className="max-w-sm font-serif text-4xl leading-tight">{labels.landing.featuresHeading}</h2>
+          <h2 className="max-w-sm font-extrabold tracking-tight text-4xl leading-tight">{labels.landing.featuresHeading}</h2>
           <div className="divide-y divide-stone-300">
             {labels.landing.features.map(feature => (
               <details key={feature.title} className="py-3">

@@ -1,5 +1,25 @@
 import { expect, test } from "@playwright/test";
 
+test("a blocked laptop microphone leaves the sample editable", async ({ page }) => {
+  await page.route("**/voice/availability", r => r.fulfill({json: {hindiHinglish: true}}));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: async () => { throw new DOMException("Blocked", "NotAllowedError"); }
+    });
+    const Speech = class {
+      onerror?: (event: {error: string}) => void;
+      start() { this.onerror?.({error: "not-allowed"}); }
+      stop() {}
+    };
+    Object.assign(window, { SpeechRecognition: Speech, webkitSpeechRecognition: Speech });
+  });
+  await page.goto("/");
+  await page.getByRole("button", {name: "Speak order"}).click();
+  await expect(page.getByText(/allow microphone access/i)).toBeVisible();
+  await page.locator("#try-order").fill("2 kg rice");
+  await expect(page.getByText("₹180.00", {exact:true})).toHaveCount(2);
+});
+
 test("untyped FLAC uploads keep their audio bytes and require review", async ({ page }) => {
   const shop = { id: "clip-shop", name: "Kirana", presetType: "kirana", defaultLocale: "en" };
   await page.addInitScript(shop => {

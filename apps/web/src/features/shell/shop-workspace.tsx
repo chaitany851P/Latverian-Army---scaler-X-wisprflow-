@@ -184,32 +184,32 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="shop-desk min-h-screen bg-[#f8f8f6] pb-24 text-stone-900 md:pb-12 xl:pl-56">
+    <div className="shop-desk min-h-screen bg-[#f3f6f4] pb-24 text-stone-900 md:pb-12 xl:pl-56">
       <a className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:z-50 focus:bg-white focus:p-3" href="#shop-view">
         {locale === "hi" ? "मुख्य भाग पर जाएँ" : "Skip to content"}
       </a>
       <header className="z-30 border-b border-stone-200/90 bg-white xl:sticky xl:top-0">
-        <div className="fixed inset-y-0 left-0 hidden w-56 flex-col overflow-y-auto border-r border-stone-200 bg-white px-4 py-5 text-stone-900 xl:flex">
+        <div className="fixed inset-y-0 left-0 hidden w-56 flex-col overflow-y-auto bg-[#103f35] px-4 py-6 text-white xl:flex">
           <Link href="/counter" className="mb-8 flex items-center gap-3 px-2 text-2xl font-bold tracking-tight">
             <span className="grid size-9 place-items-center rounded-md bg-emerald-800 text-white"><Store aria-hidden="true" className="size-5" /></span>
             MunimJi
           </Link>
-          <div className="mb-5 border-y border-stone-200 px-2 py-4">
+          <div className="mb-5 border-y border-white/20 px-2 py-4 text-white">
             <p className="break-words font-semibold">{activeShop.name}</p>
-            <p className="mt-1 text-sm text-stone-600">{labels.presets[activeShop.presetType]}</p>
+            <p className="mt-1 text-sm text-emerald-100">{labels.presets[activeShop.presetType]}</p>
           </div>
           <nav aria-label={locale === "hi" ? "दुकान" : "Shop"} className="space-y-1">
             {navItems.map(({href,label,icon: Icon}) => {
               const active = isRouteActive(pathname, href);
               return <Link key={href} href={href} aria-current={active ? "page" : undefined}
-                className={`flex min-h-11 items-center gap-3 px-3 text-sm ${active ? "bg-emerald-50 font-bold text-emerald-900" : "font-medium text-stone-700 hover:bg-stone-100"}`}>
+                className={`flex min-h-11 items-center gap-3 px-3 text-sm ${active ? "bg-[#c4f2d7] font-bold text-[#103f35]" : "font-medium text-[#e0eee7] hover:bg-white/10"}`}>
                 <Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}
               </Link>;
             })}
           </nav>
         </div>
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <h1 className="hidden text-xl font-bold tracking-tight xl:block">
+          <h1 className="hidden text-2xl font-extrabold tracking-tight xl:block">
             {navItems.find(item => isRouteActive(pathname, item.href))?.label ?? activeShop.name}
           </h1>
           <Link href="/counter" className="flex items-center gap-3 xl:hidden">

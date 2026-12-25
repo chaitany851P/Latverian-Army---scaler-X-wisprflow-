@@ -26,6 +26,29 @@ function upload(mode = "hindi-hinglish", type = "audio/webm") {
 describe("Hindi and Hinglish recognizer routing", () => {
   afterEach(() => vi.unstubAllEnvs());
 
+  it("restricts the laptop demo to loopback and never calls cloud transcription", async () => {
+    const sarvamTranscriber = vi.fn();
+    const app = await service({
+      sarvamTranscriber,
+      localAsrTranscriber: async () => ({
+        transcript: "two kilos rice", provider: "local-faster-whisper", languageCode: "en"
+      })
+    });
+    const clip = upload();
+    const request = {
+      ...clip, url: "/api/v1/voice/demo", remoteAddress: "127.0.0.1",
+      headers: { ...clip.headers, origin: "http://localhost:3000" }
+    };
+    try {
+      expect((await app.inject({ ...request, remoteAddress: "192.0.2.1" })).statusCode).toBe(403);
+      expect((await app.inject({ ...request, headers: clip.headers })).statusCode).toBe(403);
+      expect((await app.inject(request)).json().transcript).toBe("two kilos rice");
+      expect(sarvamTranscriber).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
   it("reports the local profile and returns the original speech for review without parsing", async () => {
     vi.stubEnv("VOICE_ASR_PROVIDER", "auto");
     const geminiExtractor = vi.fn();

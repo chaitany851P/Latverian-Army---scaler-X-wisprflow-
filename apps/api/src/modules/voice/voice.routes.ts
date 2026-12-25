@@ -66,6 +66,30 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
     return VoiceAvailabilitySchema.parse({ hindiHinglish: await profileAvailable() });
   });
 
+  // The localhost demo can use the laptop's model without opening the shop API.
+  // No tokens, catalog access, cloud fallback or transaction writes here.
+  if (process.env["NODE_ENV"] !== "production") {
+    app.post("/api/v1/voice/demo", async (request, reply) => {
+      if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.raw.socket.remoteAddress ?? "") ||
+          !["http://localhost:3000", "http://127.0.0.1:3000"].includes(request.headers.origin ?? "")) {
+        return reply.status(403).send({ error: "Local demo only" });
+      }
+      if (!request.isMultipart()) return reply.status(400).send({ error: "Expected a recording" });
+      const part = await request.file({ limits: { files: 1, fileSize: 2 * 1024 * 1024 } });
+      if (!part?.mimetype.startsWith("audio/")) return reply.status(400).send({ error: "Expected audio" });
+      const audio = await part.toBuffer();
+      const language = part.fields["languageCode"];
+      const languageCode = language && "value" in language && language.value === "en-IN" ? "en-IN" : "hi-IN";
+      try {
+        return VoiceTranscriptionSchema.parse(await runLocalAsr({
+          audioBase64: audio.toString("base64"), mimeType: part.mimetype, languageCode
+        }));
+      } catch (error) {
+        return reply.status(error instanceof VoiceAsrError ? error.statusCode : 502).send({ error: "Demo transcription failed" });
+      }
+    });
+  }
+
   // Separate recognition from parsing so operators can review uncertain numbers
   // before any draft, customer lookup, or voice action is created.
   app.post("/api/v1/voice/transcribe", async (request, reply) => {

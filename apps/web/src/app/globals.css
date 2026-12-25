@@ -9,9 +9,9 @@
 .shop-desk { font-variant-numeric: tabular-nums; }
 .order-pad {
   display: grid;
-  background-color: #f1f0e9;
-  border: 1px solid #d9d7ce;
-  border-radius: 10px;
+  background-color: #dcf2e5;
+  border: 1px solid #b6cebf;
+  border-radius: 22px;
   overflow: hidden;
 }
 .paper-bill {
@@ -34,7 +34,7 @@
 .shop-desk #counter-receipt input { min-width: 0; }
 .shop-desk #counter-receipt :is(p,span) { overflow-wrap: anywhere; }
 .shop-desk :is(button,a,select) { border-radius: 7px; }
-.shop-desk .counter-entry { border-bottom: 1px solid #d6dad7; padding-bottom: 1rem; }
+.shop-desk .counter-entry { border: 1px solid #cbded3; border-radius: 16px; overflow: hidden; background: white; box-shadow: 0 3px 8px #103f3506; }
 .shop-desk .counter-entry textarea { min-height: 5.25rem; }
 .shop-desk .counter-entry summary { list-style: revert; }
 .shop-desk :is(button, select):enabled { cursor: pointer; }
@@ -124,3 +124,13 @@
   .shop-desk main :is(input, textarea) { font-size: 1rem; }
   .shop-desk #counter-receipt { scroll-margin-bottom: 6rem; }
 }
+
+.shop-desk #counter-receipt > section {
+  border: 1px solid #d6dfd9;
+  border-top: 4px solid #103f35;
+  border-radius: 14px;
+  box-shadow: 0 6px 18px #103f350a;
+}
+.shop-desk #counter-receipt:focus-visible { outline: 2px solid #08755d; outline-offset: 3px; }
+.storefront .paper-bill { border-color: #6c9981; }
+.storefront #try-order { border-radius: 12px; border-color: #9db9a9; }

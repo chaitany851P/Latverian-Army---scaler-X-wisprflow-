@@ -10,7 +10,7 @@ import {
   type BootstrapProduct,
   type StorePreset
 } from "@voicekhata/shared";
-import { AlertCircle, Check, ChevronRight, Search } from "lucide-react";
+import { AlertCircle, Check, Plus, Search, Wheat, Milk, Package, Bean, Carrot, Star } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { getEnterpriseLabels } from "../../messages/enterprise-labels";
@@ -38,17 +38,18 @@ export function QuickTapGrid({
   const [selectedUnitCode, setSelectedUnitCode] = useState("");
   const [stockError, setStockError] = useState<string | null>(null);
 
+  const [frequent, setFrequent] = useState(false);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(40);
   const hi = locale === "hi";
   const list = useMemo(() => {
     const terms = query.trim().toLowerCase().split(/\s+/);
     return (products ?? []).filter(p => {
-      if (p.isActive === false) return false;
+      if (p.isActive === false || (frequent && !p.isFrequent)) return false;
       const text = [p.canonicalName, p.skuCode, p.categoryName, ...p.aliases].join(" ").toLowerCase();
       return terms.every(term => text.includes(term));
     }).sort((a, b) => Number(b.isFrequent) - Number(a.isFrequent));
-  }, [products, query]);
+  }, [products, query, frequent]);
 
   const activeProduct = useMemo(
     () => list.find((p) => p.id === selectedProductId) ?? null,
@@ -151,6 +152,22 @@ export function QuickTapGrid({
       aria-label={labels.counter.quickTapTitle}
       className="flex flex-col gap-3"
     >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">{hi ? "सामान" : "Products"}</h2>
+        {products?.some(p => p.isFrequent && p.isActive !== false) && (
+          <button type="button" aria-pressed={frequent}
+            className="flex items-center gap-2 border border-stone-300 bg-white px-3 text-sm font-semibold aria-pressed:border-emerald-800 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-900"
+            onClick={() => {
+              setFrequent(!frequent);
+              setLimit(40);
+              setSelectedProductId(null);
+              setStockError(null);
+            }}>
+            <Star aria-hidden="true" className="size-4" fill={frequent ? "#ffb548" : "none"} />
+            {hi ? "अक्सर बिकने वाले" : "Frequent only"}
+          </button>
+        )}
+      </div>
       <label className="flex min-h-12 items-center gap-3 rounded-lg border border-stone-300 bg-white px-3 focus-within:ring-2 focus-within:ring-emerald-700">
         <Search aria-hidden="true" className="size-5 shrink-0 text-stone-500" />
         <input type="search" value={query} className="min-w-0 flex-1 text-base"
@@ -158,6 +175,7 @@ export function QuickTapGrid({
           aria-label={hi ? "सामान खोजें" : "Search products"}
           onChange={event => {
             setQuery(event.target.value);
+            if (event.target.value) setFrequent(false);
             setLimit(40);
             setSelectedProductId(null);
             setStockError(null);
@@ -176,8 +194,13 @@ export function QuickTapGrid({
         </div>
       ) : null}
 
-      <div className="order-last max-h-72 divide-y divide-stone-200 overflow-y-auto rounded-lg border-stone-200 bg-white not-empty:border">
+      <div className="order-last grid max-h-96 gap-2 overflow-y-auto sm:grid-cols-2">
         {list.slice(0, limit).map((prod) => {
+          const [Icon, tint] = /rice|atta|wheat/i.test(prod.canonicalName) ? [Wheat, "bg-amber-100 text-amber-900"] as const
+            : /dal|bean/i.test(prod.canonicalName) ? [Bean, "bg-orange-100 text-orange-900"] as const
+            : /milk|oil/i.test(prod.canonicalName) ? [Milk, "bg-sky-100 text-sky-900"] as const
+            : /onion|potato|tomato/i.test(prod.canonicalName) ? [Carrot, "bg-emerald-100 text-emerald-900"] as const
+            : [Package, "bg-stone-100 text-stone-700"] as const;
           const isSelected = prod.id === activeProduct?.id;
           const outOfStock = prod.availableQtyBase <= 0;
           return (
@@ -200,15 +223,16 @@ export function QuickTapGrid({
                   setSelectedUnitCode(units[0]?.code ?? prod.baseUnit);
                 }
               }}
-              className={`grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-2 text-left text-sm focus-visible:-outline-offset-4 ${
+              className={`grid min-h-20 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border border-stone-200 px-3 py-3 text-left text-sm focus-visible:-outline-offset-4 ${
                 isSelected
                   ? "bg-emerald-50 text-emerald-950"
                   : outOfStock
                     ? "bg-stone-50 text-stone-600"
-                    : "hover:bg-stone-50"
+                    : "bg-white hover:border-emerald-700 hover:bg-emerald-50"
               }`}
             >
-              <span className="break-words font-semibold">
+              <span className={"row-span-2 grid size-10 place-items-center rounded-xl " + tint}><Icon aria-hidden="true" className="size-5" /></span>
+              <span className="col-start-2 row-start-1 break-words font-bold">
                 {prod.canonicalName}
                 <span className="block text-xs font-normal text-stone-600">
                 {outOfStock
@@ -221,8 +245,8 @@ export function QuickTapGrid({
                     )}
                 </span>
               </span>
-              <span className="font-semibold">₹{formatPaiseAsRupees(prod.sellPricePaise)}<span className="text-xs font-normal">/{prod.sellUnitName}</span></span>
-              {isSelected ? <Check aria-hidden="true" className="size-4 text-emerald-800" /> : <ChevronRight aria-hidden="true" className="size-4 text-stone-500" />}
+              <span className="col-start-2 row-start-2 font-semibold text-emerald-900">₹{formatPaiseAsRupees(prod.sellPricePaise)}<span className="text-xs font-normal">/{prod.sellUnitName}</span></span>
+              {isSelected ? <Check aria-hidden="true" className="col-start-3 row-span-2 row-start-1 size-5 text-emerald-800" /> : <Plus aria-hidden="true" className="col-start-3 row-span-2 row-start-1 size-5 text-stone-500" />}
             </button>
           );
         })}

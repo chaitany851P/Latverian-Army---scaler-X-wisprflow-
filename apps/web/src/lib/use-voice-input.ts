@@ -19,13 +19,15 @@ interface Capture {
 }
 
 interface VoiceInputOptions {
+  demo?: boolean;
+  hindiUI?: boolean;
   config: LocaleConfig;
   context: string;
   onText: (text: string, review: boolean) => void;
 }
 
-export function useVoiceInput({ config, context, onText }: VoiceInputOptions) {
-  const hindi = config.code === "hi";
+export function useVoiceInput({ config, context, onText, demo = false, hindiUI }: VoiceInputOptions) {
+  const hindi = hindiUI ?? config.code === "hi";
   const [available, setAvailable] = useState(false);
   const [browser, setBrowser] = useState(false);
   const [preferred, setPreferred] = useState<Mode | null>(null);
@@ -36,9 +38,10 @@ export function useVoiceInput({ config, context, onText }: VoiceInputOptions) {
   const [seconds, setSeconds] = useState(0);
   const [level, setLevel] = useState(0);
   const current = useRef<Capture | null>(null);
-  const local = available && (hindi || config.code === "en");
+  const localDemo = demo && process.env.NODE_ENV === "development" && typeof window !== "undefined" && ["http://localhost:3000", "http://127.0.0.1:3000"].includes(window.location.origin);
+  const local = available && (!demo || localDemo) && (hindi || config.code === "en");
   const fallback: Mode = browser ? "browser" : "auto";
-  const mode = preferred ?? (local && hindi ? "hindi-hinglish" : fallback);
+  const mode = preferred ?? (local && config.code === "hi" ? "hindi-hinglish" : localDemo && local ? "auto" : fallback);
 
   const cancel = useCallback(() => {
     const capture = current.current;
@@ -116,7 +119,7 @@ export function useVoiceInput({ config, context, onText }: VoiceInputOptions) {
     data.append("mode", mode);
     data.append("languageCode", mode === "hindi-hinglish" ? "hi-IN" : config.speechLang);
 
-    const token = getAuthSession()?.token;
+    const token = demo ? undefined : getAuthSession()?.token;
     try {
       if (uploaded && !file.type.startsWith("audio/")) {
         const header = String.fromCharCode(...new Uint8Array(await file.slice(0, 12).arrayBuffer()));
@@ -131,7 +134,7 @@ export function useVoiceInput({ config, context, onText }: VoiceInputOptions) {
       // Send a self-contained clip even when the browser selected a disk-backed file.
       const clip = uploaded ? new Blob([await file.arrayBuffer()], { type: file.type }) : file;
       data.append("audio", clip, "counter.audio");
-      const res = await fetch(`${API}/api/v1/voice/transcribe`, {
+      const res = await fetch(`${API}/api/v1/voice/${demo ? "demo" : "transcribe"}`, {
         method: "POST", body: data, signal: AbortSignal.any([capture.controller.signal, AbortSignal.timeout(35000)]),
         ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {})
       });
@@ -146,6 +149,9 @@ export function useVoiceInput({ config, context, onText }: VoiceInputOptions) {
     }
   }
 
+  const permissionError = hindi
+    ? "ब्राउज़र में साइट सेटिंग्स खोलें, माइक्रोफ़ोन की अनुमति दें और फिर कोशिश करें।"
+    : "Open site settings beside the address bar, allow microphone access, then try again.";
   async function toggle() {
     if (current.current) {
       current.current.stop?.();
@@ -182,11 +188,16 @@ export function useVoiceInput({ config, context, onText }: VoiceInputOptions) {
           setInterim(join(results));
         };
         recognition.onend = () => finish(capture, final, "Browser");
-        recognition.onerror = () => fail(capture, unclear);
+        recognition.onerror = ({ error }) => fail(capture,
+          error === "not-allowed" || error === "service-not-allowed" ? permissionError :
+          error === "network" ? (hindi ? "ब्राउज़र की आवाज़ सेवा उपलब्ध नहीं है।" : "Browser speech is offline. Check your connection or try Chrome.") : unclear);
         recognition.start();
         return;
       }
 
+      if (demo && !localDemo) {
+        return fail(capture, hindi ? "माइक के लिए Chrome या Edge में खोलें।" : "Open the demo in Chrome or Edge to use voice input.");
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true }
       });
@@ -236,7 +247,7 @@ export function useVoiceInput({ config, context, onText }: VoiceInputOptions) {
       };
       recorder.start();
     } catch {
-      fail(capture, hindi ? "माइक की अनुमति जाँचें या टाइप करें।" : "Check microphone permission or type instead.");
+      fail(capture, permissionError);
     }
   }
 
