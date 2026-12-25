@@ -314,6 +314,9 @@ export function CounterBench(props: CounterBenchProps = {}) {
         applyParsedResult(textToParse, localData, "browser");
       } finally {
         setIsParsing(false);
+        if (window.matchMedia("(max-width: 1023px)").matches) {
+          requestAnimationFrame(() => document.getElementById("counter-receipt")?.scrollIntoView({ block: "start" }));
+        }
       }
     },
     [applyParsedResult, injectedCatalogContext, localeCfg.speechLang, shopContext?.shopId]
@@ -740,6 +743,14 @@ export function CounterBench(props: CounterBenchProps = {}) {
   const needsEdit = parsed?.draft.ambiguousFields.includes("unresolvedItem");
   const edited = parsed && activeCart.transcript.trim() !== parsed.draft.rawTranscript.trim();
   const blockBilling = Boolean(activeCart.needsSpeechReview || edited || hasAmbiguity || busy);
+  const readyToReview = parsed && !edited && !activeCart.needsSpeechReview;
+  function reviewOrder() {
+    if (readyToReview) {
+      document.getElementById("counter-receipt")?.focus();
+    } else {
+      void runParse(activeCart.transcript, preset);
+    }
+  }
   const canParse = !isParsing && !isListening && Boolean(activeCart.transcript.trim());
   const presetCatalog = getCatalogForPreset(preset);
 
@@ -838,7 +849,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
         <TabsContent value="counter" className={mode === "embedded" ? "mt-0" : "mt-4"}>
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
             {/* LEFT PANE: Hold Carts + Signature Voice Command Stage + Quick-Tap Shelf */}
-            <div className="min-w-0 space-y-5 lg:col-span-7">
+            <div className="contents lg:block lg:min-w-0 lg:space-y-5 lg:col-span-7">
               {/* Multi-cart hold rail */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -938,7 +949,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                             e.preventDefault();
                             if (canParse) {
-                              void runParse(activeCart.transcript, preset);
+                              reviewOrder();
                             }
                           }
                         }}
@@ -992,10 +1003,10 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       type="button"
                       variant="ink"
                       disabled={!canParse}
-                      onClick={() => void runParse(activeCart.transcript, preset)}
+                      onClick={reviewOrder}
                       className="h-11 w-full gap-3 px-5 sm:w-auto"
                     >
-                      {isParsing ? fl.counter.parsingIntent : localeCfg.ui.parseBtn}
+                      {isParsing ? fl.counter.parsingIntent : readyToReview ? fl.counter.draftCardPrefix : localeCfg.ui.parseBtn}
                       <kbd aria-hidden="true" className="hidden rounded border border-white/30 px-1.5 sm:inline">↵</kbd>
                     </Button>
                   </div>
@@ -1052,14 +1063,14 @@ export function CounterBench(props: CounterBenchProps = {}) {
               </section>
 
               {/* Quick-Tap Counter Shelf */}
-              <div inert={Boolean(busy || edited || activeCart.needsSpeechReview)}>
+              <div className={parsed ? "order-last lg:order-none" : ""} inert={Boolean(busy || edited || activeCart.needsSpeechReview)}>
                 {props.slots?.quickTapCatalog?.(bridge)}
               </div>
             </div>
 
             {/* RIGHT PANE: Pinned Live Thermal Draft Confirmation Slip */}
-            <div id="counter-receipt" inert={Boolean(busy || edited || activeCart.needsSpeechReview)}
-              className="min-w-0 scroll-mt-24 inert:opacity-55 lg:col-span-5 lg:sticky lg:top-24">
+            <div id="counter-receipt" tabIndex={-1} inert={Boolean(busy || edited || activeCart.needsSpeechReview)}
+              className="min-w-0 scroll-mt-36 inert:opacity-55 lg:col-span-5 lg:sticky lg:top-24">
               {parsed ? (
                 <section className="overflow-hidden rounded-lg border border-stone-300 bg-white">
                   <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-5 py-4">
@@ -1203,7 +1214,12 @@ export function CounterBench(props: CounterBenchProps = {}) {
                         <dt>{localeCfg.ui.gstLabel}</dt><dd>₹{formatPaiseAsRupees(parsed.taxPaise)}</dd>
                       </div>
                       <div className="flex justify-between gap-2">
-                        <dt>{localeCfg.ui.paidLabel}</dt><dd>₹{formatPaiseAsRupees(parsed.draft.paymentSplit.cashPaise + parsed.draft.paymentSplit.upiPaise)}</dd>
+                        <dt>{localeCfg.ui.paidLabel}</dt>
+                        <dd>{parsed.draft.paymentSplit.cashPaise > 0 && parsed.draft.paymentSplit.upiPaise > 0
+                          ? fl.counter.fullCash + " ₹" + formatPaiseAsRupees(parsed.draft.paymentSplit.cashPaise) +
+                            " · UPI ₹" + formatPaiseAsRupees(parsed.draft.paymentSplit.upiPaise)
+                          : "₹" + formatPaiseAsRupees(parsed.draft.paymentSplit.cashPaise + parsed.draft.paymentSplit.upiPaise)}
+                        </dd>
                       </div>
                       {parsed.draft.paymentSplit.udhaarPaise > 0 && (
                         <div className="flex justify-between gap-2 font-semibold text-amber-900">
@@ -1222,7 +1238,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                           <span className="text-xs font-bold uppercase tracking-wider text-stone-600">
                             {fl.counter.paymentSplitTitle}
                           </span>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="grid w-full grid-cols-3 gap-2 [&>button]:text-sm">
                             <button
                               type="button"
                               onClick={() => applyPaymentSplit(parsed.subtotalPaise, 0)}
@@ -1265,41 +1281,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                          <label className="block text-xs">
-                            <span className="font-semibold text-stone-600">
-                              {fl.counter.cashPaidLabel}
-                            </span>
-                            <input
-                              type="number"
-                              min={0}
-                              step="0.01"
-                              value={Number((parsed.draft.paymentSplit.cashPaise / 100).toFixed(2))}
-                              onChange={(e) => {
-                                const val = Number(e.target.value);
-                                const nextCash = Number.isFinite(val) && val >= 0 ? rupeesToPaise(val) : 0;
-                                applyPaymentSplit(nextCash, parsed.draft.paymentSplit.upiPaise);
-                              }}
-                              className="vk-mono-num mt-1 h-10 w-full rounded-xl border border-stone-300 bg-white px-2.5 text-sm font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
-                            />
-                          </label>
-                          <label className="block text-xs">
-                            <span className="font-semibold text-stone-600">
-                              {fl.counter.upiPaidLabel}
-                            </span>
-                            <input
-                              type="number"
-                              min={0}
-                              step="0.01"
-                              value={Number((parsed.draft.paymentSplit.upiPaise / 100).toFixed(2))}
-                              onChange={(e) => {
-                                const val = Number(e.target.value);
-                                const nextUpi = Number.isFinite(val) && val >= 0 ? rupeesToPaise(val) : 0;
-                                applyPaymentSplit(parsed.draft.paymentSplit.cashPaise, nextUpi);
-                              }}
-                              className="vk-mono-num mt-1 h-10 w-full rounded-xl border border-stone-300 bg-white px-2.5 text-sm font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
-                            />
-                          </label>
+                        {parsed.draft.paymentSplit.udhaarPaise > 0 && (
                           <label className="block text-xs">
                             <span className="font-semibold text-stone-600">
                               {fl.counter.dueDateLabel}
@@ -1316,33 +1298,76 @@ export function CounterBench(props: CounterBenchProps = {}) {
                               className="vk-mono-num mt-1 h-10 w-full rounded-xl border border-stone-300 bg-white px-2 text-xs font-semibold text-stone-900 focus:border-emerald-700 focus:outline-none"
                             />
                           </label>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap gap-1.5">
-                            {[50, 100, 200, 500].map((amt) => (
-                              <button
-                                key={amt}
-                                type="button"
-                                onClick={() =>
-                                  applyPaymentSplit(
-                                    parsed.draft.paymentSplit.cashPaise + rupeesToPaise(amt),
-                                    parsed.draft.paymentSplit.upiPaise
-                                  )
-                                }
-                                className="vk-mono-num cursor-pointer rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-bold text-stone-700 shadow-[0_1px_0_rgba(28,25,23,0.06)] transition-all hover:bg-stone-100 active:translate-y-px"
-                              >
-                                +₹{amt}
-                              </button>
-                            ))}
-                            <button
-                              type="button"
-                              onClick={() => applyPaymentSplit(0, 0)}
-                              className="cursor-pointer rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100"
-                            >
-                              {fl.counter.resetBtn}
-                            </button>
+                        )}
+                        <details key={activeCartId} className="group border-b border-stone-200 pb-2">
+                          <summary className="cursor-pointer py-3 text-sm font-semibold text-emerald-800">
+                            {locale === "hi" ? "अलग-अलग भुगतान या छुट्टे" : locale === "gu" ? "અલગ ચુકવણી અથવા છૂટા" : "Split payment or calculate change"}
+                          </summary>
+                          <div className="mb-3 grid grid-cols-2 gap-2.5">
+                            <label className="block text-xs">
+                              <span className="font-semibold text-stone-600">
+                                {fl.counter.cashPaidLabel}
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                value={Number((parsed.draft.paymentSplit.cashPaise / 100).toFixed(2))}
+                                onChange={(e) => {
+                                  const val = Number(e.target.value);
+                                  const nextCash = Number.isFinite(val) && val >= 0 ? rupeesToPaise(val) : 0;
+                                  applyPaymentSplit(nextCash, parsed.draft.paymentSplit.upiPaise);
+                                }}
+                                className="vk-mono-num mt-1 h-10 w-full rounded-xl border border-stone-300 bg-white px-2.5 text-sm font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
+                              />
+                            </label>
+                            <label className="block text-xs">
+                              <span className="font-semibold text-stone-600">
+                                {fl.counter.upiPaidLabel}
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                value={Number((parsed.draft.paymentSplit.upiPaise / 100).toFixed(2))}
+                                onChange={(e) => {
+                                  const val = Number(e.target.value);
+                                  const nextUpi = Number.isFinite(val) && val >= 0 ? rupeesToPaise(val) : 0;
+                                  applyPaymentSplit(parsed.draft.paymentSplit.cashPaise, nextUpi);
+                                }}
+                                className="vk-mono-num mt-1 h-10 w-full rounded-xl border border-stone-300 bg-white px-2.5 text-sm font-bold text-stone-950 focus:border-emerald-700 focus:outline-none"
+                              />
+                            </label>
                           </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap gap-1.5">
+                              {[50, 100, 200, 500].map((amt) => (
+                                <button
+                                  key={amt}
+                                  type="button"
+                                  onClick={() =>
+                                    applyPaymentSplit(
+                                      parsed.draft.paymentSplit.cashPaise + rupeesToPaise(amt),
+                                      parsed.draft.paymentSplit.upiPaise
+                                    )
+                                  }
+                                  className="vk-mono-num cursor-pointer rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-bold text-stone-700 shadow-[0_1px_0_rgba(28,25,23,0.06)] transition-all hover:bg-stone-100 active:translate-y-px"
+                                >
+                                  +₹{amt}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                onClick={() => applyPaymentSplit(0, 0)}
+                                className="cursor-pointer rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100"
+                              >
+                                {fl.counter.resetBtn}
+                              </button>
+                            </div>
+                          </div>
+                        </details>
+                        <div>
                           {parsed.draft.paymentSplit.cashPaise + parsed.draft.paymentSplit.upiPaise >
                           parsed.subtotalPaise ? (
                             <span className="vk-mono-num text-xs font-bold text-emerald-700">

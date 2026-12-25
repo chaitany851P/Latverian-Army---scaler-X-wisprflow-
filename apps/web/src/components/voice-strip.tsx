@@ -58,7 +58,7 @@ export function VoiceStrip({ input, locale, busy }: { input: Input; locale: AppL
           {input.mode === "hindi-hinglish" ? (
             <label title={uploadLabel} className="relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-emerald-800 hover:bg-emerald-100 focus-within:ring-2 focus-within:ring-emerald-700">
               <FileAudio className="size-5" aria-hidden="true" />
-              <input type="file" aria-label={uploadLabel} accept="audio/*" disabled={busy}
+              <input type="file" aria-label={uploadLabel} accept="audio/*,.flac,.wav,.ogg,.mp3" disabled={busy}
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 onChange={e => {
                   const file = e.currentTarget.files?.[0];

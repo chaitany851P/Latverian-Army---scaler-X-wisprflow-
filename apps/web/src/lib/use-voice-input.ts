@@ -115,9 +115,22 @@ export function useVoiceInput({ config, context, onText }: VoiceInputOptions) {
     const data = new FormData();
     data.append("mode", mode);
     data.append("languageCode", mode === "hindi-hinglish" ? "hi-IN" : config.speechLang);
-    data.append("audio", file, "counter.audio");
+
     const token = getAuthSession()?.token;
     try {
+      if (uploaded && !file.type.startsWith("audio/")) {
+        const header = String.fromCharCode(...new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+        const type = header.startsWith("fLaC") ? "audio/flac"
+          : header.startsWith("RIFF") && header.endsWith("WAVE") ? "audio/wav"
+          : header.startsWith("OggS") ? "audio/ogg"
+          : header.startsWith("ID3") ? "audio/mpeg"
+          : null;
+        if (!type) return fail(capture, hindi ? "WAV, FLAC, OGG या MP3 फ़ाइल चुनें।" : "Choose a WAV, FLAC, OGG or MP3 recording.");
+        file = file.slice(0, file.size, type);
+      }
+      // Send a self-contained clip even when the browser selected a disk-backed file.
+      const clip = uploaded ? new Blob([await file.arrayBuffer()], { type: file.type }) : file;
+      data.append("audio", clip, "counter.audio");
       const res = await fetch(`${API}/api/v1/voice/transcribe`, {
         method: "POST", body: data, signal: AbortSignal.any([capture.controller.signal, AbortSignal.timeout(35000)]),
         ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {})

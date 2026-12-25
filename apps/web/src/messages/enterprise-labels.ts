@@ -221,8 +221,8 @@ export interface EnterpriseLabels {
 }
 
 const EN_ENTERPRISE: EnterpriseLabels = {
-  brandName: "M.U.N.I.M.J.I.",
-  brandTagline: "Multilingual Utility for Natural Interpretation and Money Management · Journal Intelligence",
+  brandName: "MunimJi",
+  brandTagline: "Voice billing and shop accounts",
   nav: {
     counter: "Counter",
     qa: "Voice Q&A",
@@ -276,9 +276,9 @@ const EN_ENTERPRISE: EnterpriseLabels = {
     trustStrip: "Review every voice order before saving a sale."
   },
   auth: {
-    loginTitle: "Sign in to M.U.N.I.M.J.I.",
-    loginSubtitle: "Journal Intelligence: use email & password, Google account, or shop PIN.",
-    signupTitle: "Set up your store on M.U.N.I.M.J.I.",
+    loginTitle: "Sign in to MunimJi",
+    loginSubtitle: "Use your email, Google account or shop PIN.",
+    signupTitle: "Set up your store on MunimJi",
     signupSubtitle: "Start clean with an empty database—add only your real items and opening cash.",
     emailTab: "Email & Password",
     phoneTab: "Phone & PIN",
@@ -295,7 +295,7 @@ const EN_ENTERPRISE: EnterpriseLabels = {
     signInBtn: "Sign In",
     createAccountBtn: "Create Shop & Verify Email",
     googleBtn: "Continue with Google",
-    noAccountPrompt: "New to M.U.N.I.M.J.I.?",
+    noAccountPrompt: "New to MunimJi?",
     hasAccountPrompt: "Already have a shop?",
     verifyBannerTitle: "Verify your email address",
     verifyBannerBody: "We sent a verification link to your inbox so your account stays secure.",
@@ -303,7 +303,7 @@ const EN_ENTERPRISE: EnterpriseLabels = {
     resending: "Sending...",
     resentOk: "Verification email dispatched!",
     verifyingEmail: "Verifying your email...",
-    verifySuccess: "Email verified! Your M.U.N.I.M.J.I. shop account is active.",
+    verifySuccess: "Email verified! Your MunimJi shop account is active.",
     verifyFailed: "Verification link is invalid or expired.",
     goToDashboard: "Go to Shop Counter",
     protectedTitle: "Authentication required",
@@ -434,7 +434,7 @@ const EN_ENTERPRISE: EnterpriseLabels = {
   },
   analysis: {
     title: "Business Analytics & Profit",
-    subtitle: "Live revenue, cost of goods sold, expenses, stock valuation, and item performance from PostgreSQL.",
+    subtitle: "Track profit, spending and stock for the selected period.",
     ranges: {
       today: "Today",
       yesterday: "Yesterday",
@@ -456,7 +456,7 @@ const EN_ENTERPRISE: EnterpriseLabels = {
     stockValuationMrp: "Stock Value (MRP)",
     txCount: "Bills Count",
     gallaCollection: "Net Galla Flow",
-    trendChartTitle: "Sales, Purchases & Net Profit Trend",
+    trendChartTitle: "Sales, purchases and expenses",
     bestSellingTitle: "Best-Selling Products",
     slowMovingTitle: "Slow-Moving Inventory",
     deadStockTitle: "Dead Stock (Zero Sales in Range)",
@@ -486,7 +486,7 @@ const EN_ENTERPRISE: EnterpriseLabels = {
 };
 
 const HI_ENTERPRISE: EnterpriseLabels = {
-  brandName: "M.U.N.I.M.J.I. (मुनीमजी)",
+  brandName: "MunimJi (मुनीमजी)",
   brandTagline: "जर्नल इंटेलिजेंस · बोलकर व्यापार, बिलिंग और धन प्रबंधन",
   nav: {
     counter: "काउंटर",
@@ -720,7 +720,7 @@ const HI_ENTERPRISE: EnterpriseLabels = {
     stockValuationMrp: "स्टॉक मूल्य (MRP)",
     txCount: "कुल बिल",
     gallaCollection: "गल्ला प्रवाह",
-    trendChartTitle: "बिक्री, खरीद और मुनाफ़ा ग्राफ़",
+    trendChartTitle: "बिक्री, खरीद और खर्च",
     bestSellingTitle: "सबसे ज्यादा बिकने वाले आइटम",
     slowMovingTitle: "धीमी बिक्री वाले आइटम",
     deadStockTitle: "डेड स्टॉक (कोई बिक्री नहीं)",
@@ -750,7 +750,7 @@ const HI_ENTERPRISE: EnterpriseLabels = {
 };
 
 const GU_ENTERPRISE: EnterpriseLabels = {
-  brandName: "M.U.N.I.M.J.I. (મુનીમજી)",
+  brandName: "MunimJi (મુનીમજી)",
   brandTagline: "જર્નલ ઇન્ટેલિજન્સ · અવાજથી વેપાર, બિલિંગ અને હિસાબ સંચાલન",
   nav: {
     counter: "કાઉન્ટર",
@@ -984,7 +984,7 @@ const GU_ENTERPRISE: EnterpriseLabels = {
     stockValuationMrp: "સ્ટોક મૂલ્ય (MRP)",
     txCount: "બિલ સંખ્યા",
     gallaCollection: "ગલ્લો પ્રવાહ",
-    trendChartTitle: "વેચાણ, ખરીદી અને નફાનો ગ્રાફ",
+    trendChartTitle: "વેચાણ, ખરીદી અને ખર્ચ",
     bestSellingTitle: "સૌથી વધુ વેચાતી વસ્તુઓ",
     slowMovingTitle: "ધીમું વેચાણ ધરાવતો સ્ટોક",
     deadStockTitle: "ડેડ સ્ટોક (કોઈ વેચાણ નહીં)",

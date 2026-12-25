@@ -180,40 +180,29 @@ export function AnalysisTab() {
             {data.trendSeries.length === 0 ? (
               <p className="mt-4 text-sm text-stone-500">{ent.analysis.noDataInRange}</p>
             ) : (
-              <div className="mt-4 flex items-end gap-2 overflow-x-auto pb-2">
-                {data.trendSeries.map((pt) => {
-                  const salesPct = Math.round((pt.salesPaise / maxTrendVal) * 120);
-                  const purchPct = Math.round((pt.purchasesPaise / maxTrendVal) * 120);
-                  const expPct = Math.round((pt.expensesPaise / maxTrendVal) * 120);
-                  return (
-                    <div key={pt.dateKey} className="flex min-w-[74px] flex-col items-center gap-1.5">
-                      <span className="sr-only">
-                        {`${pt.label}: ${ent.analysis.totalSales} ₹${formatPaiseAsRupees(pt.salesPaise)}, ${ent.analysis.totalPurchases} ₹${formatPaiseAsRupees(pt.purchasesPaise)}, ${ent.analysis.totalExpenses} ₹${formatPaiseAsRupees(pt.expensesPaise)}`}
-                      </span>
-                      <div className="flex h-32 items-end gap-1" aria-hidden="true">
-                        <div
-                          title={`Sales: ₹${formatPaiseAsRupees(pt.salesPaise)}`}
-                          style={{ height: `${Math.max(4, salesPct)}px` }}
-                          className="w-3 rounded-t bg-emerald-600"
-                        />
-                        <div
-                          title={`Purchases: ₹${formatPaiseAsRupees(pt.purchasesPaise)}`}
-                          style={{ height: `${Math.max(4, purchPct)}px` }}
-                          className="w-3 rounded-t bg-amber-500"
-                        />
-                        <div
-                          title={`Expenses: ₹${formatPaiseAsRupees(pt.expensesPaise)}`}
-                          style={{ height: `${Math.max(4, expPct)}px` }}
-                          className="w-3 rounded-t bg-stone-500"
-                        />
-                      </div>
-                      <span className="vk-mono-num text-[10px] font-semibold text-stone-600">{pt.label}</span>
-                      <span className="vk-mono-num text-[10px] font-bold text-emerald-700">
-                        ₹{formatPaiseAsRupees(pt.salesPaise)}
-                      </span>
-                    </div>
-                  );
-                })}
+              <div className="mt-3 max-h-96 divide-y divide-stone-200 overflow-y-auto">
+                {data.trendSeries.map(pt => (
+                  <div key={pt.dateKey} className="grid gap-3 py-4 sm:grid-cols-[8rem_1fr]">
+                    <strong className="text-sm text-stone-800">{pt.label}</strong>
+                    <dl className="space-y-2">
+                      {([
+                        [ent.analysis.totalSales, pt.salesPaise, "bg-emerald-700"],
+                        [ent.analysis.totalPurchases, pt.purchasesPaise, "bg-amber-500"],
+                        [ent.analysis.totalExpenses, pt.expensesPaise, "bg-stone-500"]
+                      ] as const).map(([label, amount, color]) => (
+                        <div key={label} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 text-sm sm:grid-cols-[9rem_1fr_8rem]">
+                          <dt className="text-stone-600">{label}</dt>
+                          <dd className="col-span-2 grid grid-cols-subgrid items-center">
+                            <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-stone-100">
+                              <div className={color + " h-full rounded-full"} style={{ width: (100 * amount / maxTrendVal) + "%" }} />
+                            </div>
+                            <span className="text-right font-semibold tabular-nums">₹{formatPaiseAsRupees(amount)}</span>
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                ))}
               </div>
             )}
           </section>

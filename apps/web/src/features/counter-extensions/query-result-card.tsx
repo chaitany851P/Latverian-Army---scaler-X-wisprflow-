@@ -1,5 +1,6 @@
 "use client";
 
+import { LedgerField } from "../../components/ledger-field";
 import {
   formatPaiseAsRupees,
   getCatalogForPreset,
@@ -416,10 +417,7 @@ export function QueryResultCard({
                   className="vk-mono-num flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs"
                 >
                   {Object.entries(row).map(([k, v]) => (
-                    <span key={k} className="text-stone-600">
-                      <strong className="capitalize text-stone-900">{k}:</strong>{" "}
-                      {v === null ? "-" : String(v)}
-                    </span>
+                    <LedgerField key={k} field={k} value={v} locale={locale} />
                   ))}
                 </div>
               ))}

@@ -1,5 +1,40 @@
 import { expect, test } from "@playwright/test";
 
+test("untyped FLAC uploads keep their audio bytes and require review", async ({ page }) => {
+  const shop = { id: "clip-shop", name: "Kirana", presetType: "kirana", defaultLocale: "en" };
+  await page.addInitScript(shop => {
+    localStorage.setItem("voicekhata_locale_v1", "en");
+    localStorage.setItem("voicekhata_session_v1", JSON.stringify({
+      token: "fixture", expiresAt: "2099-01-01", shop, user: { emailVerified: true }
+    }));
+  }, shop);
+  const transcript = "दस किलो चावल";
+  const bytes = Buffer.concat([Buffer.from("fLaC"), Buffer.alloc(512, 5)]);
+  let payload = Buffer.alloc(0);
+  await page.route("**/api/**", route => {
+    const url = route.request().url();
+    if (url.endsWith("/transcribe")) {
+      payload = Buffer.from(route.request().postDataBuffer() ?? []);
+      return route.fulfill({ json: {
+        transcript, languageCode: "hi", provider: "local-faster-whisper",
+        profile: "hindi-hinglish", needsReview: false
+      } });
+    }
+    return route.fulfill({ json: url.endsWith("/bootstrap")
+      ? { shop, products: [], customers: [], categories: [], register: null }
+      : { hindiHinglish: true } });
+  });
+  await page.goto("/counter");
+  await page.getByRole("combobox", { name: "Speech recognizer" }).selectOption("hindi-hinglish");
+  await page.locator("input[type=file]").first().setInputFiles({
+    name: "order.flac", mimeType: "application/octet-stream", buffer: bytes
+  });
+  await expect(page.getByRole("button", { name: "दस", exact: true })).toBeVisible();
+  expect(payload.toString("latin1")).toMatch(/content-type: audio\/flac/i);
+  expect(payload.includes(bytes)).toBe(true);
+  await expect(page.getByRole("button", { name: "Save sale" })).toHaveCount(0);
+});
+
 test("extension markers are removed before the interactive sample bill hydrates", async ({page}) => {
   const warnings: string[] = [];
   page.on("console", message => {

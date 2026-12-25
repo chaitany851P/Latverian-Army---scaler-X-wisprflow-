@@ -65,7 +65,7 @@ test("counter human test bench generates bill and navigates full workspace route
   await counterTranscript.press("Enter");
   await expect(page.getByText(/Basmati Rice/).first()).toBeVisible();
 
-  await page.getByRole("button", { name: /Generate Bill/ }).click();
+  await page.getByRole("button", { name: /Preview bill/ }).click();
   await expect(page.getByText(/Retail Bill/)).toBeVisible();
   await page.getByRole("button", { name: /Close/ }).click();
 });

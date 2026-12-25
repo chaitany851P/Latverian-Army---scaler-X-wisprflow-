@@ -1,5 +1,6 @@
 "use client";
 
+import { LedgerField } from "../../components/ledger-field";
 import {
   formatPaiseAsRupees,
   getCatalogForPreset,
@@ -798,10 +799,7 @@ export function VoiceQaTab({
                           className="vk-mono-num flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
                         >
                           {Object.entries(row).map(([k, v]) => (
-                            <span key={k} className="text-stone-700">
-                              <strong className="text-stone-950">{k}:</strong>{" "}
-                              {v === null ? "-" : String(v)}
-                            </span>
+                            <LedgerField key={k} field={k} value={v} locale={locale} />
                           ))}
                         </div>
                       ))}
