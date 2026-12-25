@@ -135,6 +135,20 @@ export const VoiceParseRequestSchema = z
   );
 export type VoiceParseRequest = z.infer<typeof VoiceParseRequestSchema>;
 
+export const VoiceAvailabilitySchema = z.object({ hindiHinglish: z.boolean() });
+export const VoiceTranscriptionOptionsSchema = z.object({
+  mode: z.enum(["hindi-hinglish", "auto"]).default("auto"),
+  languageCode: z.string().max(24).default("unknown")
+});
+export const VoiceTranscriptionSchema = z.object({
+  transcript: z.string().trim().min(1),
+  languageCode: z.string(),
+  provider: z.enum(["local-faster-whisper", "sarvam"]),
+  profile: z.enum(["hindi-hinglish", "multilingual"]).optional(),
+  needsReview: z.boolean().default(false)
+});
+export type VoiceTranscription = z.infer<typeof VoiceTranscriptionSchema>;
+
 // ---------------------------------------------------------------------------
 // F1-F6 Full-Stack Shared Contracts (Frozen Seam for API + Web)
 // ---------------------------------------------------------------------------

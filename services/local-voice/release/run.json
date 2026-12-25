@@ -1,0 +1,35 @@
+{
+  "base": "openai/whisper-small",
+  "revision": "973afd24965f72e36ca33b3055d56a652f456b4d",
+  "device": "cuda",
+  "arguments": {
+    "data": ".cache/speech/extended",
+    "output": ".cache\\speech\\counter",
+    "batch": 4,
+    "accumulate": 4,
+    "epochs": 1,
+    "seed": 31415,
+    "lr": 0.0001,
+    "rank": 8,
+    "extra": 1,
+    "encoder": true,
+    "resume": ".cache\\speech\\focused",
+    "focus": true,
+    "smoke": false,
+    "features_only": false
+  },
+  "train": 1272,
+  "validation": 144,
+  "effective_examples": 2896,
+  "parameters": 688128,
+  "history": [
+    {
+      "epoch": 1,
+      "validation_loss": 0.6049796077717468,
+      "train_loss": 0.5648150652729346
+    }
+  ],
+  "base_loss": 0.6214300729218959,
+  "selected_epoch": 1,
+  "elapsed_seconds": 219.48
+}

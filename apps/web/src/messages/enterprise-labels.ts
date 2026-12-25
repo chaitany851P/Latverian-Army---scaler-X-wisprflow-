@@ -237,16 +237,16 @@ const EN_ENTERPRISE: EnterpriseLabels = {
     logout: "Sign out"
   },
   landing: {
-    badge: "Built for Indian Retail · Hindi, Gujarati & English",
-    heroTitle: "Speak bills, track credit, control stock, and tally your daily Galla.",
+    badge: "Voice billing for Indian shops",
+    heroTitle: "Say the order. Check the bill.",
     heroSubtitle:
-      "M.U.N.I.M.J.I. replaces paper notebooks with real-time voice billing, strict PostgreSQL inventory and purchase ledgers, customer Khata sorting, and AI-driven margin intelligence.",
+      "Speak in Hindi or Hinglish, check quantities and prices, then record the sale. Keep stock, customer credit and your cash drawer in sync.",
     primaryCta: "Create Your Shop Free",
     secondaryCta: "Open Counter",
     loginCta: "Owner Login",
-    featuresHeading: "Every daily shop workflow, connected to one source of truth",
+    featuresHeading: "From the first sale to closing time",
     featuresSubheading:
-      "Designed for shopkeepers who want zero typing overhead, transparent profit analytics, and persistent accounting.",
+      "See what sold, who owes you and how much cash should be in the drawer.",
     features: [
       {
         title: "Real-Time Voice Counter",
@@ -273,7 +273,7 @@ const EN_ENTERPRISE: EnterpriseLabels = {
         desc: "Switch between Today, Week, Month, Year, or Custom dates to track Sales, COGS, Expenses, and Net Profit."
       }
     ],
-    trustStrip: "Database-Backed Persistence · Multi-Tenant Shop Isolation · Gemini + Local Ollama Resilience"
+    trustStrip: "Review every voice order before saving a sale."
   },
   auth: {
     loginTitle: "Sign in to M.U.N.I.M.J.I.",
@@ -503,9 +503,9 @@ const HI_ENTERPRISE: EnterpriseLabels = {
   },
   landing: {
     badge: "भारतीय दुकानदारों के लिए · हिन्दी, गुजराती और अंग्रेज़ी",
-    heroTitle: "बोलकर बिल बनाएं, उधार खाता संभालें, स्टॉक और रोज़ का गल्ला पक्का रखें।",
+    heroTitle: "ऑर्डर बोलें। बिल जाँचें।",
     heroSubtitle:
-      "गल्ला कागज़ की डायरी की जगह आवाज़ से बिलिंग, सटीक स्टॉक और खरीद रिकॉर्ड, सरल उधार खाता और AI मुनाफ़ा विश्लेषण देता है — सीधे डेटाबेस में सुरक्षित।",
+      "हिन्दी या हिंग्लिश में ऑर्डर बोलें, मात्रा और दाम जाँचें और बिक्री दर्ज करें। स्टॉक, उधार और गल्ले का हिसाब एक जगह देखें।",
     primaryCta: "मुफ़्त दुकान शुरू करें",
     secondaryCta: "काउंटर खोलें",
     loginCta: "दुकान लॉग इन",
@@ -537,7 +537,7 @@ const HI_ENTERPRISE: EnterpriseLabels = {
         desc: "आज, सप्ताह, महीना या कस्टम तारीख में बिक्री, खरीद, खर्च और शुद्ध मुनाफ़ा देखें।"
       }
     ],
-    trustStrip: "डेटाबेस में सुरक्षित · हर दुकान का अलग खाता · Gemini + Ollama AI सपोर्ट"
+    trustStrip: "बिक्री दर्ज करने से पहले ऑर्डर जाँचें और सुधारें।"
   },
   auth: {
     loginTitle: "अपनी गल्ला दुकान में लॉग इन करें",

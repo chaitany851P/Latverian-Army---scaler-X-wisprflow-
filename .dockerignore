@@ -2,6 +2,8 @@ node_modules
 **/node_modules
 .git
 .gitignore
+.cache
+**/__pycache__
 .env
 .env.*
 !.env.example

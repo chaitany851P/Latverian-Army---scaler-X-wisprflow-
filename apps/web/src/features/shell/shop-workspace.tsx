@@ -108,7 +108,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               </div>
               <div>
                 <h1 className="text-xl font-extrabold tracking-tight text-stone-950">
-                  {ent.brandName}
+                  MunimJi
                 </h1>
                 <p className="text-xs font-medium text-stone-500">{ent.brandTagline}</p>
               </div>
@@ -181,17 +181,42 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F6F2] pb-24 text-stone-900 md:pb-12">
-      <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-white/95 backdrop-blur-md">
+    <div className="shop-desk min-h-screen bg-[#f4f7f6] pb-24 text-stone-900 md:pb-12 xl:pl-60">
+      <a className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:z-50 focus:bg-white focus:p-3" href="#shop-view">
+        {locale === "hi" ? "मुख्य भाग पर जाएँ" : "Skip to content"}
+      </a>
+      <header className="z-30 border-b border-stone-200/90 bg-white xl:sticky xl:top-0">
+        <div className="fixed inset-y-0 left-0 hidden w-60 flex-col overflow-y-auto bg-[#102f2b] px-4 py-6 text-white xl:flex">
+          <Link href="/counter" className="mb-8 flex items-center gap-3 px-2 text-2xl font-bold tracking-tight">
+            <span className="grid size-10 place-items-center rounded-xl bg-[#b3f5bf] text-[#103c31]"><Store aria-hidden="true" /></span>
+            MunimJi
+          </Link>
+          <div className="mb-5 border-y border-white/15 px-2 py-4">
+            <p className="break-words font-semibold">{activeShop.name}</p>
+            <p className="mt-1 text-xs text-emerald-100/80">{labels.presets[activeShop.presetType]}</p>
+          </div>
+          <nav aria-label={locale === "hi" ? "दुकान" : "Shop"} className="space-y-1">
+            {navItems.map(({href,label,icon: Icon}) => {
+              const active = isRouteActive(pathname, href);
+              return <Link key={href} href={href} aria-current={active ? "page" : undefined}
+                className={`flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold ${active ? "bg-[#b3f5bf] text-[#103c31]" : "text-emerald-50 hover:bg-white/10"}`}>
+                <Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}
+              </Link>;
+            })}
+          </nav>
+        </div>
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link href="/counter" className="flex items-center gap-3 focus-visible:outline-none">
+          <h1 className="hidden text-xl font-bold tracking-tight xl:block">
+            {navItems.find(item => isRouteActive(pathname, item.href))?.label ?? activeShop.name}
+          </h1>
+          <Link href="/counter" className="flex items-center gap-3 xl:hidden">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-xs">
               <Store className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-extrabold tracking-tight text-stone-950 sm:text-2xl">
-                  {ent.brandName}
+                  MunimJi
                 </h1>
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold tracking-wider ${
@@ -223,7 +248,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             </div>
           </Link>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             {activeShop && bootstrapRegister ? (
               <Link
                 href="/galla"
@@ -248,7 +273,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 aria-label="App and voice language"
                 value={locale}
                 onChange={(e) => setLocale(e.target.value as AppLocale)}
-                className="cursor-pointer bg-transparent text-sm font-semibold text-stone-900 focus:outline-none"
+                className="max-w-32 cursor-pointer bg-transparent text-sm font-semibold text-stone-900 focus:outline-none sm:max-w-none"
               >
                 {SUPPORTED_LOCALES.map((loc) => (
                   <option key={loc.code} value={loc.code}>
@@ -288,7 +313,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               ) : (
                 <WifiOff className="h-4 w-4 text-amber-700" aria-hidden="true" />
               )}
-              <span>{isOnline ? labels.sync.onlineLabel : labels.sync.offlineLabel}</span>
+              <span className="sr-only sm:not-sr-only">{isOnline ? labels.sync.onlineLabel : labels.sync.offlineLabel}</span>
               {totalBadgeCount > 0 ? (
                 <span
                   className={`vk-mono-num rounded-full px-2 py-0.5 text-xs font-bold ${
@@ -314,7 +339,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 className="min-h-[44px] px-3.5 text-sm"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
-                {ent.nav.logout}
+                <span className="sr-only sm:not-sr-only">{ent.nav.logout}</span>
               </Button>
             ) : (
               <Link href="/login">
@@ -328,7 +353,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </div>
 
         {/* Desktop Route Navigation Bar */}
-        <div className="hidden border-t border-stone-200/80 bg-[#FAF9F6] md:block">
+        <div className="hidden border-t border-stone-200/80 bg-white md:block xl:hidden">
           <nav
             aria-label="Workspace Sections"
             className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 sm:px-6"
@@ -391,7 +416,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         <div className="mx-auto mt-3 max-w-7xl px-4 sm:px-6">
           <div className="flex items-center gap-2.5 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">
             <AlertTriangle className="h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
-            <span>Database connectivity issue: {bootstrapError}</span>
+            <span>{locale === "hi" ? "दुकान का ताज़ा डेटा नहीं मिला। कनेक्शन जाँचें।" : "Couldn’t refresh shop data. Check your connection."}</span>
           </div>
         </div>
       ) : null}
@@ -414,7 +439,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
-      <div className="mx-auto max-w-7xl">
+      <div id="shop-view" tabIndex={-1} className="mx-auto max-w-7xl">
         {isHydrated && !activeShop ? (
           <div className="mx-auto mt-10 max-w-md px-4">
             <div className="rounded-2xl border border-stone-200 bg-white p-7 text-center shadow-xs">

@@ -4,6 +4,24 @@ export interface LocalAsrResult {
   transcript: string;
   languageCode: string;
   provider: "local-faster-whisper";
+  profile?: "hindi-hinglish" | "multilingual";
+  needsReview?: boolean;
+}
+
+function localUrl(baseUrl?: string) {
+  return (baseUrl ?? process.env["LOCAL_ASR_URL"] ?? "http://127.0.0.1:8001").replace(/\/+$/, "");
+}
+
+export async function hasHindiProfile(): Promise<boolean> {
+  if (process.env["VOICE_ASR_PROVIDER"]?.toLowerCase() === "sarvam") return false;
+  try {
+    const response = await fetch(`${localUrl()}/health`, { signal: AbortSignal.timeout(1500) });
+    if (!response.ok) return false;
+    const status = (await response.json()) as { status?: string; hindi_profile?: boolean };
+    return status.status === "ok" && status.hindi_profile === true;
+  } catch {
+    return false;
+  }
 }
 
 const MIME_TO_EXT: Record<string, string> = {
@@ -39,7 +57,7 @@ export async function transcribeAudioWithLocalWhisper(
     );
   }
 
-  const baseUrl = (input.baseUrl ?? process.env["LOCAL_ASR_URL"] ?? "http://127.0.0.1:8001").replace(/\/+$/, "");
+  const baseUrl = localUrl(input.baseUrl);
   const normalizedMime = (input.mimeType ?? "audio/webm").split(";")[0]?.trim() ?? "audio/webm";
   const ext = MIME_TO_EXT[normalizedMime] ?? "webm";
 
@@ -55,17 +73,20 @@ export async function transcribeAudioWithLocalWhisper(
     response = await fetch(`${baseUrl}/transcribe`, {
       method: "POST",
       body: formData,
-      signal: AbortSignal.timeout(15_000)
+      signal: AbortSignal.timeout(30_000)
     });
   } catch {
     throw new VoiceAsrError(
       "ASR_UNCONFIGURED",
-      `Local Whisper sidecar unreachable at ${baseUrl}; start services/local-voice or use Web Speech / text input.`,
+      "Local Whisper is unavailable. Start the voice service or type the order.",
       503
     );
   }
 
   if (!response.ok) {
+    if (response.status === 400 || response.status === 413) {
+      throw new VoiceAsrError("ASR_EMPTY", "Use a clear audio clip between 0.5 and 60 seconds.", response.status);
+    }
     throw new VoiceAsrError(
       "ASR_UPSTREAM",
       `Local Whisper ASR returned HTTP ${response.status}`,
@@ -73,7 +94,9 @@ export async function transcribeAudioWithLocalWhisper(
     );
   }
 
-  const data = (await response.json()) as { transcript?: string; language_code?: string };
+  const data = (await response.json()) as {
+    transcript?: string; language_code?: string; profile?: string; needs_review?: boolean;
+  };
   const transcript = data.transcript?.trim() ?? "";
   if (!transcript) {
     throw new VoiceAsrError(
@@ -86,6 +109,8 @@ export async function transcribeAudioWithLocalWhisper(
   return {
     transcript,
     languageCode: data.language_code ?? input.languageCode ?? "unknown",
-    provider: "local-faster-whisper"
+    provider: "local-faster-whisper",
+    ...(data.profile === "hindi-hinglish" || data.profile === "multilingual" ? { profile: data.profile } : {}),
+    needsReview: data.needs_review === true
   };
 }

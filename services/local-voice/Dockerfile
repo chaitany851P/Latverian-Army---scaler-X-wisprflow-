@@ -2,12 +2,10 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
-
 COPY requirements.txt ./
 RUN pip --default-timeout=120 install --retries 5 --no-cache-dir -r requirements.txt
 
-COPY server.py ./
+COPY server.py recognition.py ./
 
 ENV WHISPER_MODEL=small
 ENV WHISPER_DEVICE=auto

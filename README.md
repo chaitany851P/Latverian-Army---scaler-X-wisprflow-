@@ -2,6 +2,8 @@
 
 Voice-first multilingual bookkeeping, *khata* ledger, and inventory copilot for Indian small businesses.
 
+[Hindi and Hinglish speech setup, model results and voice-to-bill checks](./services/local-voice/README.md)
+
 ## Team Planning Docs
 
 See [`plan/README.md`](./plan/README.md) for development workflow, database ERD/schema, voice & API contracts, feature cutlines, and UI/UX specs.

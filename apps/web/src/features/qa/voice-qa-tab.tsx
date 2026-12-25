@@ -29,8 +29,9 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Button } from "../../components/ui/button";
-import { ApiError, askVoiceQuery, getAuthSession } from "../../lib/api-client";
-import { getSpeechRecognitionConstructor, type BrowserSpeechRecognition } from "../../lib/speech";
+import { ApiError, askVoiceQuery } from "../../lib/api-client";
+import { useVoiceInput } from "../../lib/use-voice-input";
+import { VoiceStrip } from "../../components/voice-strip";
 import { getFeatureLabels } from "../../messages/feature-translations";
 import { getLocaleConfig, type AppLocale } from "../../messages/translations";
 
@@ -44,7 +45,7 @@ interface VoiceQaTabProps {
   register: CashRegisterSummary | null;
 }
 
-const API_URL = process.env["NEXT_PUBLIC_API_URL"] ?? "http://localhost:4000";
+
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -266,18 +267,8 @@ export function VoiceQaTab({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Voice recording state
-  const [isListening, setIsListening] = useState(false);
-  const [micLevel, setMicLevel] = useState(0);
-  const [speechStatus, setSpeechStatus] = useState<string | null>(null);
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<BlobPart[]>([]);
-  const analyserIntervalRef = useRef<number | null>(null);
+  const [reviewQuestion, setReviewQuestion] = useState(false);
   const isMountedRef = useRef(true);
-
-  const eqHeights = [30, 56, 78, 44, 92, 66, 98, 52, 82, 42, 64, 36];
 
   const customerOptions = useMemo(() => {
     if (cachedCustomers.length > 0 || isAuthenticated) {
@@ -391,9 +382,6 @@ export function VoiceQaTab({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      recognitionRef.current?.stop();
-      if (analyserIntervalRef.current) window.clearInterval(analyserIntervalRef.current);
-      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -506,151 +494,30 @@ export function VoiceQaTab({
     ]
   );
 
-  const stopRecording = useCallback(() => {
-    setIsListening(false);
-    setMicLevel(0);
-    if (analyserIntervalRef.current) {
-      window.clearInterval(analyserIntervalRef.current);
-      analyserIntervalRef.current = null;
+  const voice = useVoiceInput({
+    context: preset,
+    config: localeCfg,
+    onText(text, review) {
+      setQuestionText(text);
+      setReviewQuestion(review);
+      if (!review) void handleAskText(text);
     }
-    recognitionRef.current?.stop();
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-      mediaRecorderRef.current.stop();
-    }
-    mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
-  }, []);
-
-  const toggleMic = useCallback(async () => {
-    if (isListening) {
-      stopRecording();
-      return;
-    }
-
-    setSpeechStatus(null);
-    const SpeechRec = getSpeechRecognitionConstructor();
-
-    let stream: MediaStream | null = null;
-    let audioCtx: AudioContext | null = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-      audioCtx = new AudioContext();
-      const source = audioCtx.createMediaStreamSource(stream);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
-      analyserIntervalRef.current = window.setInterval(() => {
-        analyser.getByteFrequencyData(dataArray);
-        const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
-        setMicLevel(Math.min(100, Math.round((avg / 128) * 100)));
-      }, 100);
-    } catch {
-      if (!SpeechRec) {
-        setSpeechStatus("Mic access denied or unavailable.");
-        setIsListening(false);
-        return;
-      }
-    }
-
-    if (SpeechRec) {
-      const rec = new SpeechRec();
-      rec.lang = localeCfg.speechLang;
-      rec.continuous = false;
-      rec.interimResults = true;
-      rec.onresult = (event) => {
-        const last = event.results[event.results.length - 1];
-        const transcript = last?.[0]?.transcript ?? "";
-        setQuestionText(transcript);
-        if (last?.isFinal) {
-          void handleAskText(transcript);
-        }
-      };
-      rec.onend = () => {
-        if (audioCtx) void audioCtx.close().catch(() => undefined);
-        stopRecording();
-      };
-      rec.onerror = (ev) => {
-        if (audioCtx) void audioCtx.close().catch(() => undefined);
-        setSpeechStatus(`Mic error: ${ev.error}`);
-        stopRecording();
-      };
-      recognitionRef.current = rec;
-      setIsListening(true);
-      rec.start();
-      return;
-    }
-
-    if (typeof MediaRecorder !== "undefined" && stream) {
-      audioChunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
-      };
-      recorder.onstop = async () => {
-        if (audioCtx) void audioCtx.close().catch(() => undefined);
-        if (audioChunksRef.current.length > 0) {
-          const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
-          const fd = new FormData();
-          fd.append("audio", blob, "question.webm");
-          fd.append("languageCode", localeCfg.speechLang);
-          fd.append("preset", preset);
-          const tok = getAuthSession()?.token;
-          try {
-            const res = await fetch(`${API_URL}/api/v1/voice/parse`, {
-              method: "POST",
-              ...(tok ? { headers: { Authorization: `Bearer ${tok}` } } : {}),
-              body: fd
-            });
-            if (res.ok) {
-              const json = (await res.json()) as {
-                transcript?: string;
-                draft?: { intent?: string; querySpec?: VoiceQuerySpec };
-                querySpec?: VoiceQuerySpec;
-                intent?: string;
-              };
-              if (json.transcript) {
-                setQuestionText(json.transcript);
-              }
-              const resolvedSpec = json.draft?.querySpec ?? json.querySpec;
-              const resolvedIntent = json.draft?.intent ?? json.intent;
-              if (resolvedIntent === "QUERY" && resolvedSpec) {
-                await executeQuery(resolvedSpec, json.transcript ?? questionText);
-                return;
-              }
-              if (json.transcript) {
-                await handleAskText(json.transcript);
-                return;
-              }
-            } else {
-              const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-              setSpeechStatus(errJson.error ?? `Voice ASR failed (HTTP ${res.status})`);
-            }
-          } catch {
-            setSpeechStatus("Unable to reach ASR server — type your question and press Enter.");
-          }
-        }
-      };
-      mediaRecorderRef.current = recorder;
-      recorder.start();
-      setIsListening(true);
-    }
-  }, [
-    executeQuery,
-    handleAskText,
-    isListening,
-    localeCfg.speechLang,
-    preset,
-    questionText,
-    stopRecording
-  ]);
+  });
+  const isListening = voice.phase === "recording";
+  const voiceBusy = voice.phase !== "ready";
 
   const handleSubmitForm = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (voiceBusy) return;
+    setReviewQuestion(false);
+    voice.clearFeedback();
     await handleAskText(questionText);
   };
 
   const handlePresetClick = async (queryId: QueryId) => {
+    if (voiceBusy) return;
+    setReviewQuestion(false);
+    voice.clearFeedback();
     const presetInfo = labels.qa.presets[queryId];
     setQuestionText(presetInfo.samplePrompt);
     const chosenCustomer = selectedCustomerId
@@ -707,48 +574,7 @@ export function VoiceQaTab({
         {/* LEFT PANE: Voice Console + 5 Quick-Ask Question Presets */}
         <div className="space-y-5 lg:col-span-5">
           <section className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-[0_2px_12px_-4px_rgba(28,25,23,0.06)]">
-            <div className="flex items-center justify-between gap-2 border-b border-stone-200/80 bg-[#FAF9F6] px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`inline-flex h-2.5 w-2.5 rounded-full ${
-                    isListening
-                      ? "bg-red-600 animate-pulse"
-                      : isLoading
-                        ? "bg-amber-500 animate-pulse"
-                        : "bg-emerald-600"
-                  }`}
-                />
-                <span className="text-xs font-bold uppercase tracking-wider text-stone-800">
-                  {isListening
-                    ? labels.counter.listeningLive
-                    : isLoading
-                      ? labels.counter.parsingIntent
-                      : labels.counter.voiceReady}
-                </span>
-                <span className="vk-mono-num rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-stone-600">
-                  {localeCfg.speechLang}
-                </span>
-              </div>
-
-              <div className="flex h-6 items-end gap-[3px]" aria-label="Audio input level">
-                {eqHeights.map((basePct, idx) => {
-                  const h = isListening
-                    ? Math.max(20, Math.min(100, Math.round((micLevel || 24) * (0.45 + (idx % 4) * 0.22))))
-                    : isLoading
-                      ? Math.max(28, Math.round(basePct * 0.72))
-                      : Math.max(24, Math.round(basePct * 0.45));
-                  return (
-                    <span
-                      key={idx}
-                      style={{ height: `${h}%` }}
-                      className={`w-[3px] rounded-full ${
-                        isListening ? "bg-emerald-600" : isLoading ? "bg-amber-500" : "bg-stone-300"
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            </div>
+            <VoiceStrip input={voice} locale={locale} busy={isLoading} />
 
             <form onSubmit={(e) => void handleSubmitForm(e)} className="space-y-3 p-4">
               <div className="flex flex-col gap-2.5 sm:flex-row">
@@ -756,7 +582,9 @@ export function VoiceQaTab({
                   type="button"
                   size="lg"
                   variant={isListening ? "destructive" : "default"}
-                  onClick={() => void toggleMic()}
+                  aria-pressed={isListening}
+                  disabled={isLoading || (voiceBusy && !isListening)}
+                  onClick={() => void voice.toggle()}
                   className="h-12 shrink-0 rounded-xl px-4 text-sm font-bold"
                 >
                   {isListening ? (
@@ -769,16 +597,17 @@ export function VoiceQaTab({
 
                 <input
                   type="text"
-                  value={questionText}
-                  onChange={(e) => setQuestionText(e.target.value)}
+                  value={voice.interim || questionText}
+                  readOnly={voiceBusy}
+                  onChange={(e) => { voice.clearFeedback(); setQuestionText(e.target.value); }}
                   placeholder={labels.qa.inputPlaceholder}
                   className="min-h-[48px] flex-1 rounded-xl border border-stone-300 bg-[#F7F6F2] px-3.5 text-sm font-medium text-stone-950 placeholder:text-stone-400 focus:border-emerald-700 focus:bg-white focus:outline-none"
                 />
               </div>
 
-              {speechStatus ? (
+              {voice.notice || reviewQuestion ? (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-                  {speechStatus}
+                  {voice.notice || (locale === "hi" ? "सवाल जाँचें और फिर पूछें।" : "Review the question before asking.")}
                 </p>
               ) : null}
 
@@ -867,7 +696,7 @@ export function VoiceQaTab({
               <Button
                 type="submit"
                 variant="ink"
-                disabled={isLoading || !questionText.trim()}
+                disabled={voiceBusy || isLoading || !questionText.trim()}
                 className="min-h-[44px] w-full text-sm font-bold"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />

@@ -28,7 +28,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/ta
 import { buildGeneratedBill, getMonthEndIsoDate, type GeneratedBill } from "../../lib/bill";
 import { getAuthSession } from "../../lib/api-client";
 import { offlineCounterDb, type HoldCartState, type OfflinePendingDraft } from "../../lib/offline-db";
-import { getSpeechRecognitionConstructor, type BrowserSpeechRecognition } from "../../lib/speech";
+import { useVoiceInput } from "../../lib/use-voice-input";
+import { VoiceStrip } from "../../components/voice-strip";
 import { generateUpiQrDataUrl } from "../../lib/upi-qr";
 import { getFeatureLabels } from "../../messages/feature-translations";
 import { getLocaleConfig, SUPPORTED_LOCALES, type AppLocale } from "../../messages/translations";
@@ -109,24 +110,15 @@ export function CounterBench(props: CounterBenchProps = {}) {
   });
   const [activeCartId, setActiveCartId] = useState("cart-1");
   const [activeTab, setActiveTab] = useState<"counter" | "offline" | "catalog">("counter");
-  const [isListening, setIsListening] = useState(false);
-  const [micLevel, setMicLevel] = useState(0);
   const [speechStatus, setSpeechStatus] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
-  const [isParsing, setIsParsing] = useState(false);
+  const [parsingDraft, setIsParsing] = useState(false);
   const [offlineDrafts, setOfflineDrafts] = useState<OfflinePendingDraft[]>([]);
   const [previewBill, setPreviewBill] = useState<GeneratedBill | null>(null);
   const [previewIsFromOffline, setPreviewIsFromOffline] = useState(false);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [apiHealth, setApiHealth] = useState<string>("Not checked yet");
 
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const mediaChunksRef = useRef<Blob[]>([]);
-  const listenStartedAtRef = useRef<number>(0);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
   const hasLoadedHoldWorkspaceRef = useRef(false);
 
   const activeCart = carts.find((c) => c.id === activeCartId) ?? carts[0]!;
@@ -198,34 +190,6 @@ export function CounterBench(props: CounterBenchProps = {}) {
       });
   }, [carts, activeCartId, preset, workspaceStorageKey]);
 
-  const stopAudioMonitor = useCallback(() => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) {
-        track.stop();
-      }
-      streamRef.current = null;
-    }
-    if (audioCtxRef.current) {
-      void audioCtxRef.current.close();
-      audioCtxRef.current = null;
-    }
-    setMicLevel(0);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      recognitionRef.current?.stop();
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-        mediaRecorderRef.current.stop();
-      }
-      stopAudioMonitor();
-    };
-  }, [stopAudioMonitor]);
-
   const applyParsedResult = useCallback(
     (textToParse: string, data: SandboxParseResult, source: "api" | "browser") => {
       if (data.draft.voiceAction === "HOLD_NEW_CART") {
@@ -258,7 +222,9 @@ export function CounterBench(props: CounterBenchProps = {}) {
           setSpeechStatus("Use the inline confirmation card below to confirm this non-sale action.");
           return;
         }
-        if (data.draft.ambiguousFields.length > 0 && activeCartRef.current.selectedCustomer === null) {
+        if (data.draft.ambiguousFields.some((field) =>
+          field !== "customerId" || activeCartRef.current.selectedCustomer === null
+        )) {
           setSpeechStatus("Select an unambiguous item or customer chip before confirming.");
           return;
         }
@@ -286,6 +252,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
       updateActiveCart((prev) => ({
         ...prev,
         transcript: textToParse,
+        needsSpeechReview: false,
         parsed: data,
         selectedCustomer: data.draft.customerId
           ? (data.candidateCustomers.find((c) => c.customerId === data.draft.customerId) ??
@@ -306,6 +273,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
       options?: { skipActiveContext?: boolean }
     ) => {
       const currentParsed = options?.skipActiveContext ? null : (activeCartRef.current?.parsed ?? null);
+      setSpeechStatus(null);
       setIsParsing(true);
       try {
         const sessionToken = getAuthSession()?.token;
@@ -351,156 +319,22 @@ export function CounterBench(props: CounterBenchProps = {}) {
     [applyParsedResult, injectedCatalogContext, localeCfg.speechLang, shopContext?.shopId]
   );
 
-  const toggleMic = async () => {
-    if (isListening) {
-      recognitionRef.current?.stop();
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-        mediaRecorderRef.current.stop();
-      }
-      stopAudioMonitor();
-      setIsListening(false);
-      return;
-    }
-
-    const SpeechCtor = getSpeechRecognitionConstructor();
-    setSpeechStatus(null);
-    listenStartedAtRef.current = Date.now();
-
-    let micStream: MediaStream | null = null;
-    try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = micStream;
-      const ctx = new AudioContext();
-      audioCtxRef.current = ctx;
-      const source = ctx.createMediaStreamSource(micStream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-      const data = new Uint8Array(analyser.frequencyBinCount);
-
-      const tick = () => {
-        analyser.getByteTimeDomainData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i += 1) {
-          const v = ((data[i] ?? 128) - 128) / 128;
-          sum += v * v;
-        }
-        const rms = Math.min(100, Math.round(Math.sqrt(sum / data.length) * 350));
-        setMicLevel(rms);
-        rafRef.current = requestAnimationFrame(tick);
-      };
-      tick();
-    } catch {
-      setSpeechStatus("Microphone permission denied or no audio device detected.");
-      if (!SpeechCtor) {
-        return;
+  const voice = useVoiceInput({
+    config: localeCfg,
+    context: `${workspaceStorageKey}:${activeCartId}:${preset}:${activeTab}`,
+    onText(text, review) {
+      setSpeechStatus(null);
+      // Confident transcripts can still substitute a different amount or unit.
+      if (review || voice.mode === "hindi-hinglish") {
+        updateActiveCart(prev => ({ ...prev, transcript: text, needsSpeechReview: true }));
+      } else {
+        void runParse(text, preset);
       }
     }
-
-    if (SpeechCtor) {
-      const rec = new SpeechCtor();
-      rec.lang = localeCfg.speechLang;
-      rec.interimResults = true;
-      rec.continuous = false;
-      rec.onresult = (event) => {
-        const last = event.results[event.results.length - 1];
-        if (!last) return;
-        const transcriptText = last[0]?.transcript ?? "";
-        updateActiveCart((prev) => ({ ...prev, transcript: transcriptText }));
-        if (last.isFinal) {
-          const elapsedMs = Date.now() - listenStartedAtRef.current;
-          if (!transcriptText.trim() || (elapsedMs < 500 && transcriptText.trim().length < 3)) {
-            setSpeechStatus("Clip under 0.5s or unclear — hold mic slightly longer and speak.");
-            return;
-          }
-          void runParse(transcriptText, preset);
-        }
-      };
-      rec.onerror = (ev) => {
-        setSpeechStatus(`Mic error: ${ev.error}`);
-        setIsListening(false);
-        stopAudioMonitor();
-      };
-      rec.onend = () => {
-        setIsListening(false);
-        stopAudioMonitor();
-      };
-      recognitionRef.current = rec;
-      rec.start();
-      setIsListening(true);
-      return;
-    }
-
-    // MediaRecorder -> Sarvam ASR backend fallback when browser Web Speech API is unavailable
-    if (typeof MediaRecorder !== "undefined" && micStream) {
-      try {
-        const recorder = new MediaRecorder(micStream);
-        mediaChunksRef.current = [];
-        recorder.ondataavailable = (ev) => {
-          if (ev.data.size > 0) {
-            mediaChunksRef.current.push(ev.data);
-          }
-        };
-        recorder.onstop = async () => {
-          const durationMs = Date.now() - listenStartedAtRef.current;
-          if (durationMs < 500) {
-            setSpeechStatus("Audio clip under 0.5s — skipped noisy tap.");
-            return;
-          }
-          const blob = new Blob(mediaChunksRef.current, { type: recorder.mimeType || "audio/webm" });
-          const bytes = new Uint8Array(await blob.arrayBuffer());
-          let bin = "";
-          for (let i = 0; i < bytes.length; i += 1) {
-            bin += String.fromCharCode(bytes[i] ?? 0);
-          }
-          const audioBase64 = btoa(bin);
-          setIsParsing(true);
-          try {
-            const currentParsed = activeCartRef.current?.parsed ?? null;
-            const authToken = getAuthSession()?.token;
-            const res = await fetch(`${API_URL}/api/v1/voice/parse`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
-              },
-              body: JSON.stringify({
-                audioBase64,
-                mimeType: blob.type || "audio/webm",
-                durationMs,
-                languageCode: localeCfg.speechLang,
-                preset,
-                ...(shopContext?.shopId ? { shopId: shopContext.shopId } : {}),
-                ...(currentParsed ? { activeResult: currentParsed } : {})
-              })
-            });
-            if (!res.ok) {
-              const errJson = (await res.json().catch(() => ({}))) as { error?: string };
-              setSpeechStatus(
-                errJson.error ??
-                  "Server ASR unavailable (set SARVAM_API_KEY in .env) — use Chrome, Wispr Flow, or typing."
-              );
-              return;
-            }
-            const parsedJson = (await res.json()) as SandboxParseResult;
-            applyParsedResult(parsedJson.draft.rawTranscript, parsedJson, "api");
-          } catch {
-            setSpeechStatus("Unable to reach ASR server — type or paste via Wispr Flow directly.");
-          } finally {
-            setIsParsing(false);
-          }
-        };
-        mediaRecorderRef.current = recorder;
-        recorder.start();
-        setIsListening(true);
-        return;
-      } catch {
-        stopAudioMonitor();
-      }
-    }
-
-    setSpeechStatus("Browser SpeechRecognition unavailable here; use Wispr Flow or type directly.");
-  };
+  });
+  const isListening = voice.phase === "recording";
+  const isParsing = parsingDraft || voice.phase === "transcribing" || voice.phase === "starting";
+  const busy = isListening || isParsing;
 
   const handleHoldNewCart = () => {
     const nextNum = carts.length + 1;
@@ -810,15 +644,16 @@ export function CounterBench(props: CounterBenchProps = {}) {
   );
 
   const adjustCartItemQty = useCallback(
-    (skuId: string, nextQtyBase: number) => {
+    (skuId: string, nextQtyBase: number, lineIndex?: number) => {
       updateActiveCart((prev) => {
         const baseResult = prev.parsed;
         if (!baseResult) return prev;
+        const selected = (sku: string, index: number) => sku === skuId && (lineIndex === undefined || index === lineIndex);
         const nextItems =
           nextQtyBase <= 0
-            ? baseResult.draft.items.filter((i) => i.skuId !== skuId)
-            : baseResult.draft.items.map((item) => {
-                if (item.skuId !== skuId) return item;
+            ? baseResult.draft.items.filter((i, index) => !selected(i.skuId, index))
+            : baseResult.draft.items.map((item, index) => {
+                if (!selected(item.skuId, index)) return item;
                 const mult = Math.max(1, item.baseMultiplier ?? 1);
                 return {
                   ...item,
@@ -835,11 +670,12 @@ export function CounterBench(props: CounterBenchProps = {}) {
         const origUpi = baseResult.draft.paymentSplit.upiPaise;
         const origUdhaar = baseResult.draft.paymentSplit.udhaarPaise;
         const nextCash = origUpi === 0 && origUdhaar === 0 ? nextSubtotal : Math.min(origCash, nextSubtotal);
-        const nextUdhaar = Math.max(0, nextSubtotal - nextCash - origUpi);
+        const nextUpi = origUpi > 0 && !origCash && !origUdhaar ? nextSubtotal : Math.min(origUpi, nextSubtotal - nextCash);
+        const nextUdhaar = Math.max(0, nextSubtotal - nextCash - nextUpi);
         const nextDraft = {
           ...baseResult.draft,
           items: nextItems,
-          paymentSplit: { cashPaise: nextCash, upiPaise: origUpi, udhaarPaise: nextUdhaar }
+          paymentSplit: { cashPaise: nextCash, upiPaise: nextUpi, udhaarPaise: nextUdhaar }
         };
         return {
           ...prev,
@@ -898,13 +734,14 @@ export function CounterBench(props: CounterBenchProps = {}) {
 
   const parsed = activeCart.parsed;
   const resolvedCustomer = activeCart.selectedCustomer;
-  const hasAmbiguity =
-    parsed !== null &&
-    (parsed.draft.ambiguousFields.includes("items") ||
-      (parsed.draft.ambiguousFields.includes("customerId") && resolvedCustomer === null));
+  const hasAmbiguity = parsed?.draft.ambiguousFields.some(
+    (field) => field !== "customerId" || resolvedCustomer === null
+  );
+  const needsEdit = parsed?.draft.ambiguousFields.includes("unresolvedItem");
+  const edited = parsed && activeCart.transcript.trim() !== parsed.draft.rawTranscript.trim();
+  const blockBilling = Boolean(activeCart.needsSpeechReview || edited || hasAmbiguity || busy);
+  const canParse = !isParsing && !isListening && Boolean(activeCart.transcript.trim());
   const presetCatalog = getCatalogForPreset(preset);
-
-  const eqHeights = [28, 52, 74, 42, 88, 64, 96, 54, 80, 44, 62, 34];
 
   if (!isHydrated) {
     return (
@@ -1014,6 +851,8 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       <button
                         key={cart.id}
                         type="button"
+                        disabled={busy}
+                        aria-pressed={isActive}
                         onClick={() => setActiveCartId(cart.id)}
                         className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-all active:scale-[0.985] ${
                           isActive
@@ -1036,7 +875,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       </button>
                     );
                   })}
-                  <Button variant="outline" size="sm" onClick={handleHoldNewCart} className="h-10">
+                  <Button variant="outline" size="sm" disabled={busy} onClick={handleHoldNewCart} className="h-10">
                     <Plus className="h-4 w-4" /> {localeCfg.ui.holdCartBtn}
                   </Button>
                 </div>
@@ -1053,68 +892,24 @@ export function CounterBench(props: CounterBenchProps = {}) {
               </div>
 
               {/* Signature Voice Command Stage */}
-              <section className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-[0_2px_12px_-4px_rgba(28,25,23,0.06)]">
-                {/* Console Status Telemetry Strip */}
-                <div className="flex items-center justify-between gap-2 border-b border-stone-200/80 bg-[#FAF9F6] px-4 py-3 sm:px-5">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className={`inline-flex h-2.5 w-2.5 shrink-0 rounded-full ${
-                        isListening
-                          ? "bg-red-600 animate-pulse"
-                          : isParsing
-                            ? "bg-amber-500 animate-pulse"
-                            : "bg-emerald-600"
-                      }`}
-                    />
-                    <span className="truncate text-[11px] font-bold uppercase tracking-wider text-stone-800 sm:text-xs">
-                      {isListening
-                        ? fl.counter.listeningLive
-                        : isParsing
-                          ? fl.counter.parsingIntent
-                          : fl.counter.voiceReady}
-                    </span>
-                    <span className="vk-mono-num shrink-0 rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-stone-600">
-                      {localeCfg.speechLang}
-                    </span>
-                  </div>
-
-                  {/* Live RMS Equalizer */}
-                  <div className="flex shrink-0 items-center gap-2" aria-label="Audio input level">
-                    <span className="hidden text-[11px] font-semibold uppercase tracking-wider text-stone-500 sm:inline">
-                      RMS
-                    </span>
-                    <div className="flex h-6 items-end gap-[3px]">
-                      {eqHeights.map((basePct, idx) => {
-                        const dynamicHeight = isListening
-                          ? Math.max(20, Math.min(100, Math.round((micLevel || 24) * (0.45 + ((idx % 4) * 0.22)))))
-                          : isParsing
-                            ? Math.max(28, Math.round(basePct * 0.72))
-                            : Math.max(24, Math.round(basePct * 0.48));
-                        return (
-                          <span
-                            key={idx}
-                            style={{
-                              height: `${dynamicHeight}%`,
-                              animationDelay: `${idx * 90}ms`
-                            }}
-                            className={`w-[3px] rounded-full transition-[height,background-color] duration-150 ${
-                              isListening
-                                ? "bg-emerald-600"
-                                : isParsing
-                                  ? "vk-eq-bar-idle bg-amber-500"
-                                  : "bg-stone-300"
-                            }`}
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
+              <section aria-label={locale === "hi" ? "ऑर्डर" : "Order entry"} className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-[0_2px_12px_-4px_rgba(28,25,23,0.06)]">
+                <VoiceStrip input={voice} locale={locale} busy={parsingDraft} />
 
                 {/* Primary Controls + Live Transcript Well */}
                 <div className="space-y-4 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="counter-transcript" className="text-lg font-bold tracking-tight text-[#123d34]">
+                      {locale === "hi" ? "ऑर्डर बोलें या लिखें" : locale === "en" ? "Speak or type an order" : localeCfg.ui.speakBtn}
+                    </label>
+                    {activeCart.transcript && !busy && (
+                      <button type="button" className="min-h-10 rounded-lg px-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
+                        onClick={() => { const field = document.querySelector<HTMLTextAreaElement>("#counter-transcript"); field?.focus(); field?.select(); }}>
+                        {locale === "hi" ? "पूरा टेक्स्ट चुनें" : "Select all"}
+                      </button>
+                    )}
+                  </div>
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-                    <div className="relative flex shrink-0 items-center justify-center sm:w-44">
+                    <div className="relative flex shrink-0 items-center justify-center sm:w-36">
                       {isListening ? (
                         <span
                           aria-hidden="true"
@@ -1125,8 +920,10 @@ export function CounterBench(props: CounterBenchProps = {}) {
                         type="button"
                         size="lg"
                         variant={isListening ? "destructive" : "default"}
-                        onClick={() => void toggleMic()}
-                        className="relative h-14 w-full rounded-2xl text-base font-bold tracking-tight"
+                        disabled={isParsing && !isListening}
+                        aria-pressed={isListening}
+                        onClick={() => { setSpeechStatus(null); void voice.toggle(); }}
+                        className="relative h-14 w-full rounded-xl text-base font-bold tracking-tight sm:h-full"
                       >
                         {isListening ? (
                           <MicOff className="h-5 w-5" />
@@ -1139,33 +936,94 @@ export function CounterBench(props: CounterBenchProps = {}) {
 
                     <div className="relative flex-1">
                       <textarea
-                        rows={2}
-                        aria-label="Voice or typed transcript"
-                        value={activeCart.transcript}
-                        onChange={(e) =>
-                          updateActiveCart((prev) => ({ ...prev, transcript: e.target.value }))
-                        }
+                        id="counter-transcript"
+                        aria-invalid={Boolean(needsEdit && !edited)}
+                        aria-describedby="counter-feedback"
+                        readOnly={isParsing || isListening}
+                        rows={3}
+                        aria-label={locale === "hi" ? "बोला या टाइप किया गया ऑर्डर" : "Voice or typed transcript"}
+                        value={voice.interim || activeCart.transcript}
+                        onChange={(e) => {
+                          const value = e.currentTarget.value;
+                          voice.clearFeedback();
+                          updateActiveCart(prev => ({ ...prev, transcript: value }));
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                             e.preventDefault();
-                            if (activeCart.transcript.trim()) {
+                            if (canParse) {
                               void runParse(activeCart.transcript, preset);
                             }
                           }
                         }}
                         placeholder={localeCfg.ui.placeholder}
-                        className="min-h-[56px] w-full resize-none rounded-2xl border border-stone-300 bg-[#F7F6F2] px-4 py-3 text-base font-medium text-stone-950 placeholder:text-stone-400 focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/15"
+                        className="block min-h-20 w-full resize-y rounded-xl border border-stone-300 bg-white px-4 py-3 text-base font-medium text-stone-950 placeholder:text-stone-500 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 aria-invalid:border-amber-600 aria-invalid:bg-amber-50"
                       />
                     </div>
                   </div>
 
-                  {speechStatus ? (
-                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900">
-                      {speechStatus}
+                  {activeCart.needsSpeechReview && !busy ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                      <p className="mb-2 text-sm font-semibold text-amber-950">
+                        {locale === "hi" ? "सुधारने के लिए शब्द चुनें" : "Select a word to correct it"}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {Array.from(activeCart.transcript.matchAll(/\S+/gu), match => (
+                          <button key={match.index} type="button"
+                            className="min-h-11 rounded-lg border border-amber-200 bg-white px-2.5 font-medium text-stone-900 hover:border-amber-600"
+                            onClick={() => {
+                              const field = document.querySelector<HTMLTextAreaElement>("#counter-transcript");
+                              field?.focus();
+                              field?.setSelectionRange(match.index, match.index + match[0].length);
+                            }}>{match[0]}</button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <div id="counter-feedback" role="status" className="min-w-0 flex-1 text-sm">
+                      {activeCart.needsSpeechReview ? (
+                        <label htmlFor="counter-transcript" className="block cursor-text font-semibold text-amber-900">
+                          {locale === "hi" ? "मात्रा और रकम जाँचें, फिर ड्राफ्ट बनाएं।" : "Check the quantities and amount before creating the draft."}
+                        </label>
+                      ) : edited || (needsEdit && parsed) ? (
+                        <label htmlFor="counter-transcript" className="flex cursor-text items-start gap-2 font-medium text-amber-900">
+                          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                          <span className="break-words">
+                            {edited ? (locale === "hi" ? "बदलाव देखने के लिए फिर से ड्राफ्ट बनाएं" : "Update the draft to apply your edits")
+                              : parsed.warnings.filter((w) => w.startsWith("Check item")).join(" · ")}
+                          </span>
+                        </label>
+                      ) : parsed && parsed.draft.items.length > 0 ? (
+                        <a href="#counter-receipt" className="inline-flex items-center gap-2 rounded-lg px-2 py-1 font-medium text-emerald-900 hover:bg-emerald-50">
+                          {localeCfg.ui.totalLabel}
+                          <strong className="text-lg tabular-nums">₹{formatPaiseAsRupees(parsed.subtotalPaise)}</strong>
+                          <span aria-hidden="true">↓</span>
+                        </a>
+                      ) : null}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ink"
+                      disabled={!canParse}
+                      onClick={() => void runParse(activeCart.transcript, preset)}
+                      className="h-11 w-full gap-3 px-5 sm:w-auto"
+                    >
+                      {isParsing ? fl.counter.parsingIntent : localeCfg.ui.parseBtn}
+                      <kbd aria-hidden="true" className="hidden rounded border border-white/30 px-1.5 sm:inline">↵</kbd>
+                    </Button>
+                  </div>
+                  {voice.notice || speechStatus ? (
+                    <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900">
+                      {voice.notice || speechStatus}
                     </p>
                   ) : null}
 
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-stone-100 pt-3">
+                  <details className="border-t border-stone-100 pt-2">
+                    <summary className="cursor-pointer rounded-md py-1 text-sm font-semibold text-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-700">
+                      {locale === "hi" ? "बोलने के उदाहरण" : locale === "en" ? "Try a sample order" : fl.counter.testSampleBtn}
+                    </summary>
+                    <fieldset disabled={busy} className="mt-2 min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
@@ -1202,25 +1060,18 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       </Link>
                     </div>
 
-                    <Button
-                      type="button"
-                      variant="ink"
-                      disabled={isParsing}
-                      onClick={() => void runParse(activeCart.transcript, preset)}
-                      className="h-10 w-full px-4 sm:w-auto"
-                    >
-                      {isParsing ? fl.counter.parsingIntent : localeCfg.ui.parseBtn}
-                    </Button>
-                  </div>
+                    </fieldset>
+                  </details>
                 </div>
               </section>
 
               {/* Quick-Tap Counter Shelf */}
-              {props.slots?.quickTapCatalog?.(bridge)}
+              <div inert={busy}>{props.slots?.quickTapCatalog?.(bridge)}</div>
             </div>
 
             {/* RIGHT PANE: Pinned Live Thermal Draft Confirmation Slip */}
-            <div className="lg:col-span-5 lg:sticky lg:top-28">
+            <div id="counter-receipt" inert={Boolean(busy || edited || activeCart.needsSpeechReview)}
+              className="scroll-mt-36 inert:opacity-55 lg:col-span-5 lg:sticky lg:top-28">
               {parsed ? (
                 <section className="overflow-hidden rounded-t-2xl border border-stone-200 bg-white shadow-[0_8px_28px_-8px_rgba(28,25,23,0.12)]">
                   {/* Dark Ink Thermal Header Bar */}
@@ -1250,26 +1101,22 @@ export function CounterBench(props: CounterBenchProps = {}) {
 
                   <div className="space-y-4 p-4 sm:p-5">
                     {/* Interpreted Summary & Phonetics */}
-                    <div className="space-y-1 rounded-xl border border-stone-200/80 bg-[#F7F6F2] px-3.5 py-2.5 text-xs text-stone-700">
-                      <p>
-                        <span className="font-bold text-stone-900">
-                          {localeCfg.ui.translatedLabel}:
-                        </span>{" "}
-                        {parsed.englishSummary}
-                      </p>
+                    <details className="space-y-1 rounded-xl bg-stone-50 px-3.5 py-2.5 text-sm text-stone-700">
+                      <summary className="cursor-pointer font-semibold">{localeCfg.ui.translatedLabel}</summary>
+                      <p>{parsed.englishSummary}</p>
                       {parsed.normalizedTranscript ? (
                         <p className="vk-mono-num text-[11px] text-stone-500">
                           {fl.counter.phoneticLabel}: {parsed.normalizedTranscript}
                         </p>
                       ) : null}
-                    </div>
+                    </details>
 
                     {/* Customer Disambiguation Strip */}
                     {parsed.candidateCustomers.length > 0 ? (
                       <div className="space-y-1.5">
                         <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
                           {fl.counter.customerMatchTitle}{" "}
-                          {hasAmbiguity ? fl.counter.tapToDisambiguate : ""}
+                          {parsed.draft.ambiguousFields.includes("customerId") ? fl.counter.tapToDisambiguate : ""}
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                           {parsed.candidateCustomers.map((cust) => (
@@ -1298,46 +1145,67 @@ export function CounterBench(props: CounterBenchProps = {}) {
                     {/* Itemized Receipt Rows */}
                     {parsed.draft.items.length > 0 ? (
                       <div className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white">
-                        {parsed.draft.items.map((item) => {
+                        {parsed.draft.items.map((item, index) => {
                           const step = Math.max(1, item.baseMultiplier ?? 1);
                           return (
                             <div
-                              key={`${item.skuId}-${item.quantityBase}`}
-                              className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                              key={`${item.skuId}-${index}`}
+                              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-3 text-sm"
                             >
                               <div className="min-w-0 flex-1">
-                                <p className="truncate font-semibold text-stone-950">
+                                <p className="break-words font-semibold text-stone-950">
                                   {item.canonicalName}
                                 </p>
-                                <p className="vk-mono-num text-xs text-stone-500">
-                                  {step > 1 && item.quantityBase % step === 0
-                                    ? `${item.quantityBase / step} × ${item.unitLabel}`
-                                    : `${item.quantityBase} ${item.unitLabel}`}{" "}
-                                  @ ₹{formatPaiseAsRupees(item.unitPricePaise)}
+                                <p className="vk-mono-num text-xs text-stone-600">
+                                  <strong className="text-sm text-emerald-900">
+                                    {item.quantityBase / step} {item.unitLabel}
+                                  </strong>{" "}
+                                  @ ₹{formatPaiseAsRupees(item.unitPricePaise)} / {item.unitLabel}
                                 </p>
                               </div>
-                              <div className="flex items-center gap-1">
+                              <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-1">
                                 <button
                                   type="button"
                                   aria-label={`Decrease ${item.canonicalName}`}
-                                  onClick={() => adjustCartItemQty(item.skuId, Math.max(0, item.quantityBase - step))}
-                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                                  disabled={item.quantityBase <= step}
+                                  onClick={() => adjustCartItemQty(item.skuId, item.quantityBase - step, index)}
+                                  className="flex size-10 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 text-xs font-bold text-stone-700 hover:bg-stone-100"
                                 >
                                   −
                                 </button>
+                                <input
+                                  key={item.quantityBase}
+                                  type="number" inputMode={step === 1 ? "numeric" : "decimal"}
+                                  aria-label={`${item.canonicalName} (${item.unitLabel})`}
+                                  defaultValue={item.quantityBase / step} min={1 / step} step={1 / step} max={99999}
+                                  onKeyDown={e => {
+                                    if (e.key === "Escape") e.currentTarget.value = String(item.quantityBase / step);
+                                    if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+                                  }}
+                                  onBlur={e => {
+                                    const input = e.currentTarget;
+                                    if (!input.value || !input.checkValidity()) {
+                                      input.value = String(item.quantityBase / step);
+                                      return;
+                                    }
+                                    const qty = Math.round(input.valueAsNumber * step);
+                                    if (qty !== item.quantityBase) adjustCartItemQty(item.skuId, qty, index);
+                                  }}
+                                  className="h-11 w-24 rounded-lg border border-stone-300 bg-white px-2 text-center text-base font-semibold"
+                                />
                                 <button
                                   type="button"
                                   aria-label={`Increase ${item.canonicalName}`}
-                                  onClick={() => adjustCartItemQty(item.skuId, item.quantityBase + step)}
-                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                                  onClick={() => adjustCartItemQty(item.skuId, item.quantityBase + step, index)}
+                                  className="flex size-10 items-center justify-center rounded-lg border border-stone-200 bg-stone-50 text-xs font-bold text-stone-700 hover:bg-stone-100"
                                 >
                                   +
                                 </button>
                                 <button
                                   type="button"
                                   aria-label={`Remove ${item.canonicalName}`}
-                                  onClick={() => adjustCartItemQty(item.skuId, 0)}
-                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-xs font-bold text-red-700 hover:bg-red-100"
+                                  onClick={() => adjustCartItemQty(item.skuId, 0, index)}
+                                  className="flex size-10 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-xs font-bold text-red-700 hover:bg-red-100"
                                 >
                                   ×
                                 </button>
@@ -1541,7 +1409,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       </ul>
                     ) : null}
 
-                    <div className="space-y-2.5 border-t border-stone-200 pt-3">
+                    <div inert={blockBilling} className="space-y-2.5 border-t border-stone-200 pt-3 inert:opacity-50">
                       {props.slots?.commitActionButton?.(bridge)}
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <Button

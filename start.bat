@@ -44,8 +44,21 @@ echo [INFO] Applying pending database migrations...
 call npm run db:migrate --workspace=@voicekhata/db
 if errorlevel 1 exit /b 1
 
+set "VK_PROFILE="
+if exist ".cache\speech\models\hi\profile.json" set "VK_PROFILE=hi"
+if exist ".cache\speech\models\counter\profile.json" set "VK_PROFILE=counter"
+if not defined LOCAL_ASR_URL if defined VK_PROFILE if exist ".cache\speech\venv\Scripts\python.exe" (
+  echo [INFO] Starting Hindi and Hinglish speech recognition...
+  powershell -NoProfile -Command "$p = Start-Process -FilePath '.cache\speech\venv\Scripts\python.exe' -ArgumentList '-m uvicorn server:app --app-dir services/local-voice --host 127.0.0.1 --port 8012' -PassThru -WindowStyle Hidden -RedirectStandardError '.cache\speech\server.log'; for ($i=0; $i -lt 45 -and !$p.HasExited; $i++) { try { if ((Invoke-RestMethod 'http://127.0.0.1:8012/health' -TimeoutSec 1).hindi_profile -and !$p.HasExited) { $p.Id | Set-Content '.run.pid' -Encoding ASCII; exit 0 } } catch {}; Start-Sleep 1 }; if (!$p.HasExited) { $p.Kill() }; exit 1"
+  if errorlevel 1 (
+    echo [WARN] Speech startup failed. Check .cache\speech\server.log. Using default voice settings.
+  ) else (
+    set "LOCAL_ASR_URL=http://127.0.0.1:8012"
+  )
+)
+
 echo [INFO] Starting M.U.N.I.M.J.I. API ^(:4000^) and Web App ^(:3000^)...
-powershell -NoProfile -Command "$root = (Get-Location).Path; $api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title M.U.N.I.M.J.I. API && npm run dev:api' -WorkingDirectory $root -PassThru -WindowStyle Minimized; $web = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title M.U.N.I.M.J.I. Web && npm run dev:web' -WorkingDirectory $root -PassThru -WindowStyle Minimized; @($api.Id, $web.Id) | Set-Content -Path (Join-Path $root '.run.pid') -Encoding ASCII"
+powershell -NoProfile -Command "$root = (Get-Location).Path; $api = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title M.U.N.I.M.J.I. API && npm run dev:api' -WorkingDirectory $root -PassThru -WindowStyle Minimized; $web = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','title M.U.N.I.M.J.I. Web && npm run dev:web' -WorkingDirectory $root -PassThru -WindowStyle Minimized; @($api.Id, $web.Id) | Add-Content -Path (Join-Path $root '.run.pid') -Encoding ASCII"
 if errorlevel 1 exit /b 1
 
 echo [INFO] Waiting for servers to become ready...

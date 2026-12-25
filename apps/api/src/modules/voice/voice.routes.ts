@@ -1,5 +1,8 @@
 import {
   buildEnglishSummary,
+  VoiceAvailabilitySchema,
+  VoiceTranscriptionOptionsSchema,
+  VoiceTranscriptionSchema,
   formatPaiseAsRupees,
   parseSandboxUtterance,
   STARTER_CUSTOMERS,
@@ -16,7 +19,7 @@ import { getCatalogForPreset, SandboxParseRequestSchema, StorePresetSchema, Voic
 import type { UnifiedAiService } from "../ai/ai-service.js";
 import { retrieveShopVoiceCandidates } from "./candidate-retriever.js";
 import { extractVoiceDraftWithGemini } from "./gemini-extractor.js";
-import { transcribeAudioWithLocalWhisper } from "./local-asr-client.js";
+import { hasHindiProfile, transcribeAudioWithLocalWhisper } from "./local-asr-client.js";
 import { transcribeAudioWithSarvam, VoiceAsrError } from "./sarvam-client.js";
 import { verifyActiveBearerToken } from "../../lib/auth.js";
 
@@ -26,6 +29,7 @@ export interface VoiceRoutesDeps {
   aiService?: UnifiedAiService;
   geminiExtractor?: typeof extractVoiceDraftWithGemini;
   sarvamTranscriber?: typeof transcribeAudioWithSarvam;
+  hindiProfileAvailable?: typeof hasHindiProfile;
   localAsrTranscriber?: typeof transcribeAudioWithLocalWhisper;
 }
 
@@ -33,6 +37,70 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
   const runGemini = deps.geminiExtractor ?? extractVoiceDraftWithGemini;
   const runSarvam = deps.sarvamTranscriber ?? transcribeAudioWithSarvam;
   const runLocalAsr = deps.localAsrTranscriber ?? transcribeAudioWithLocalWhisper;
+  const profileAvailable = deps.hindiProfileAvailable ?? hasHindiProfile;
+
+  async function transcribe(input: Parameters<typeof runLocalAsr>[0], hindiOnly = false) {
+    const provider = (process.env["VOICE_ASR_PROVIDER"] ?? "auto").toLowerCase();
+    if (hindiOnly) {
+      // A user explicitly selecting the local model never falls through to a cloud service.
+      if (provider !== "sarvam") {
+        const result = await runLocalAsr({ ...input, languageCode: "hi-IN" });
+        if (result.profile === "hindi-hinglish") return result;
+      }
+      throw new VoiceAsrError("ASR_UNCONFIGURED", "The Hindi and Hinglish model is unavailable.", 503);
+    }
+    if (provider === "sarvam" || (deps.sarvamTranscriber && !deps.localAsrTranscriber)) {
+      return runSarvam(input);
+    }
+    try {
+      return await runLocalAsr(input);
+    } catch (err) {
+      if (provider === "local" || !(err instanceof VoiceAsrError) ||
+          (err.code !== "ASR_UNCONFIGURED" && err.code !== "ASR_UPSTREAM")) throw err;
+      return runSarvam(input);
+    }
+  }
+
+  app.get("/api/v1/voice/availability", async (_request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return VoiceAvailabilitySchema.parse({ hindiHinglish: await profileAvailable() });
+  });
+
+  // Separate recognition from parsing so operators can review uncertain numbers
+  // before any draft, customer lookup, or voice action is created.
+  app.post("/api/v1/voice/transcribe", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    if (!request.isMultipart()) return reply.status(400).send({ error: "Expected an audio upload" });
+    if (deps.dbHandle) {
+      const verified = await verifyActiveBearerToken(request.headers.authorization, deps.dbHandle);
+      if ("errorCode" in verified) {
+        return reply.status(401).send({ error: verified.message, code: verified.errorCode });
+      }
+    }
+    let audio: Buffer | undefined;
+    let mimeType = "audio/webm";
+    const options: Record<string, string> = {};
+    for await (const part of request.parts({ limits: { files: 1, fields: 2, fileSize: 15 * 1024 * 1024 } })) {
+      if (part.type === "file") {
+        if (!part.mimetype.startsWith("audio/")) return reply.status(400).send({ error: "Expected audio" });
+        mimeType = part.mimetype;
+        audio = await part.toBuffer();
+      } else if (part.fieldname === "mode" || part.fieldname === "languageCode") {
+        options[part.fieldname] = String(part.value);
+      }
+    }
+    const parsed = VoiceTranscriptionOptionsSchema.safeParse(options);
+    if (!parsed.success || !audio?.length) return reply.status(400).send({ error: "Invalid voice clip or mode" });
+    try {
+      const result = await transcribe({
+        audioBase64: audio.toString("base64"), mimeType, languageCode: parsed.data.languageCode
+      }, parsed.data.mode === "hindi-hinglish");
+      return VoiceTranscriptionSchema.parse(result);
+    } catch (err) {
+      if (err instanceof VoiceAsrError) return reply.status(err.statusCode).send({ error: err.message, code: err.code });
+      return reply.status(502).send({ error: "Speech transcription failed", code: "ASR_FAILED" });
+    }
+  });
 
   app.get(
     "/api/v1/catalog/presets",
@@ -178,36 +246,14 @@ export async function registerVoiceRoutes(app: FastifyInstance, deps: VoiceRoute
 
       // Step 1: Transcribe audio via local SYSTRAN/faster-whisper or Sarvam ASR
       if (!transcriptText && payload.audioBase64) {
-        const providerPref = (process.env["VOICE_ASR_PROVIDER"] ?? "auto").toLowerCase();
-        const asrInput = {
-          audioBase64: payload.audioBase64,
-          mimeType: payload.mimeType,
-          languageCode: payload.languageCode,
-          ...(payload.durationMs !== undefined ? { durationMs: payload.durationMs } : {})
-        };
         try {
-          if (providerPref === "sarvam" || (deps.sarvamTranscriber && !deps.localAsrTranscriber)) {
-            const asr = await runSarvam(asrInput);
-            transcriptText = asr.transcript;
-          } else if (providerPref === "local") {
-            const asr = await runLocalAsr(asrInput);
-            transcriptText = asr.transcript;
-          } else {
-            // auto: try local faster-whisper sidecar if configured/reachable, else Sarvam on unconfigured/upstream errors
-            try {
-              const asr = await runLocalAsr(asrInput);
-              transcriptText = asr.transcript;
-            } catch (localErr) {
-              if (
-                localErr instanceof VoiceAsrError &&
-                (localErr.code === "AUDIO_TOO_SHORT" || localErr.code === "ASR_EMPTY")
-              ) {
-                throw localErr;
-              }
-              const asr = await runSarvam(asrInput);
-              transcriptText = asr.transcript;
-            }
-          }
+          const result = await transcribe({
+            audioBase64: payload.audioBase64,
+            mimeType: payload.mimeType,
+            languageCode: payload.languageCode,
+            ...(payload.durationMs !== undefined ? { durationMs: payload.durationMs } : {})
+          });
+          transcriptText = result.transcript;
         } catch (err) {
           if (err instanceof VoiceAsrError) {
             return reply.status(err.statusCode).send({ error: err.message, code: err.code });

@@ -1,4 +1,5 @@
 import Fuse from "fuse.js";
+import { normalizeQuantities } from "./spoken-quantity.js";
 import {
   STARTER_CATALOG,
   STARTER_CUSTOMERS,
@@ -11,6 +12,14 @@ import { transliterateIndicToLatin } from "./indic.js";
 import { formatPaiseAsRupees, rupeesToPaise, splitMrpInclusiveTax } from "./money.js";
 
 const NUMBER_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  quarter: 0.25,
+  paun: 0.75,
+  pauna: 0.75,
+  paunabhar: 0.75,
+  pavabhar: 0.25,
+  paavbhar: 0.25,
   ek: 1,
   ik: 1,
   ondu: 1,
@@ -72,6 +81,10 @@ const NUMBER_WORDS: Record<string, number> = {
   pachis: 25,
   pachchis: 25,
   pachhis: 25,
+  tis: 30, tees: 30,
+  chalis: 40, chaalis: 40,
+  sattar: 70, pachahattar: 75,
+  assi: 80, nabbe: 90,
   pachas: 50,
   pachchas: 50,
   panas: 50,
@@ -92,11 +105,11 @@ const NUMBER_WORDS: Record<string, number> = {
   sava: 1.25,
   savva: 1.25,
   dhai: 2.5,
-  adhi: 2.5
+  adhi: 0.5
 };
 
 const UNIT_PATTERN =
-  "(?:kg|keji|kilo|g|gram|graam|l|litre|liter|litar|pack|packet|paiket|pcs|piece|nag|bori|peti|carton)";
+  "(?:kg|keji|kilo|g|gram|graam|ml|l|litre|liter|litar|pack|packet|paiket|pcs|piece|nag|bori|peti|carton)";
 const CURRENCY_PATTERN =
   "(?:rupaye|rupae|rupay|rupai|rupe|rupee|rupees|rupaya|rupiya|rupaiya|rupayalu|rupayi|rubay|roobai|roopa|rupa|taka|rs)";
 
@@ -117,11 +130,42 @@ export interface VoiceParseContext {
 }
 
 function normalizeMultilingualNumbers(input: string): string {
-  const latinized = transliterateIndicToLatin(input);
-  return latinized
-    .split(/\s+/)
-    .map((tok) => (NUMBER_WORDS[tok] !== undefined ? String(NUMBER_WORDS[tok]) : tok))
-    .join(" ");
+  // Resolve script-specific words before lossy transliteration. In particular
+  // आटा becomes "ata", a substring of the potato alias "batata".
+  const latinized = transliterateIndicToLatin(input
+    // Whisper can drop the aspiration in आधा. Restrict this alias to units.
+    .replace(/(^|\s)आदा(?=\s+(?:किलो|लीटर|लिटर|kg|litre|liter)(?:\s|$|[,।]))/gi, "$1half")
+    .replace(/आटा|आटे/g, "atta")
+    .replace(/साठ/g, "60")
+    .replace(/ऑनलाइन|ऑनलाईन/g, "online")
+    .replace(/ऑयल/g, "oil")
+    .replace(/(\d),(?=\d{3}\b)/g, "$1"))
+    .replace(/\b(?:u[. ]*p[. ]*i|yu[. ]*pi[. ]*ai)\b/g, "upi")
+    .replace(/\b(?:kaish|kesh)\b/g, "cash")
+    .replace(/\b(?:gugal ?pe|google ?pay)\b/g, "gpay")
+    .replace(/\b(?:phon ?pe|fon ?pe|phone ?pe)\b/g, "phonepe")
+    .replace(/\bpetiem\b/g, "paytm")
+    .replace(/\bkitana\b/g, "kitna")
+    .replace(/\bkitane\b/g, "kitne")
+    .replace(/\bkitani\b/g, "kitni")
+    .replace(/\bgalle\b/g, "galla")
+    .replace(/\bchaval\b/g, "chawal")
+    .replace(/\bkil(?:on|om)\b/g, "kilo")
+    .replace(/\bbasamati\b/g, "basmati")
+    .replace(/\bshugar\b/g, "sugar")
+    .replace(/\brais\b/g, "rice")
+    .replace(/\bhajar\b/g, "hazar")
+    .replace(/\b(kar|de|likh|jod|hata) do(?=$|[,.!?])/g, "$1")
+    .replace(/\b(half|quarter) a\b/g, "$1")
+    .replace(/\b(kilo|kg|litre|liter|pack|packet) of\b/g, "$1")
+    .replace(/(\d)(?=[a-z])/g, "$1 ")
+    .replace(/\b(kgs|kilograms?|kilos)\b/g, "kg")
+    .replace(/\b(grams|gms?)\b/g, "gram")
+    .replace(/\b(ltrs?|litres|liters)\b/g, "litre")
+    .replace(/\b(millilitres?|milliliters?)\b/g, "ml")
+    .replace(/\b(packets|packs|pkts?)\b/g, "pack")
+    .replace(/\b(pieces|pc)\b/g, "pcs");
+  return normalizeQuantities(latinized, NUMBER_WORDS);
 }
 
 function escapeRegExp(value: string): string {
@@ -210,7 +254,7 @@ function detectVoiceQuery(
 } | null {
   const isQuestionLike =
     rawTrimmed.endsWith("?") ||
-    /\b(kitna|kitne|kahan|kaun|kaunsa|kaunsi|kaunse|ketlu|ketla|kiti|evvalavu|entha|ethra|koto|yeshtu|batao|bataye|dikhao|pooch|summary|status|expiry|expire|margin|profit|padta|dead\s*stock|ruka\s+hua)\b/i.test(
+    /\b(kitna|kitne|kitni|kahan|kaun|kaunsa|kaunsi|kaunse|ketlu|ketla|kiti|evvalavu|entha|ethra|koto|yeshtu|batao|bataye|dikhao|pooch|summary|status|expiry|expire|margin|profit|padta|dead\s*stock|ruka\s+hua)\b/i.test(
       normalized
     );
   if (!isQuestionLike) {
@@ -700,11 +744,33 @@ export function parseSandboxUtterance(
   const paidOrUpiLookahead =
     "(?:cash|jama|diya|diye|de\\s+diya|mila|mile|nakad|nagaad|rokda|rokada|apya|aapya|didha|aavya|dile|dila|ditta|ditte|kuduthen|kodutha|icharu|koduthu|paid|upi|gpay|phonepe|paytm|online)";
   const itemWithOptionalPriceRegex = new RegExp(
-    `(\\d+(?:\\.\\d+)?)\\s*(${UNIT_PATTERN})?\\s+([a-z]+(?:\\s+[a-z]+)?)(?:\\s+(\\d+(?:\\.\\d+)?)\\s*${CURRENCY_PATTERN}(?!\\s+${paidOrUpiLookahead}\\b)(?:\\s+(${UNIT_PATTERN}))?)?`,
+    `(\\d+(?:\\.\\d+)?)\\s*(${UNIT_PATTERN})?\\s+([a-z]+(?:\\s+[a-z]+)?)(?:\\s+(\\d+(?:\\.\\d+)?)\\s*${CURRENCY_PATTERN}\\b(?!\\s+${paidOrUpiLookahead}\\b)(?:\\s+(${UNIT_PATTERN}))?)?`,
     "gi"
   );
 
-  for (const clause of clauses) {
+  const trailingQuantity = new RegExp(
+    "^([a-z]+(?: [a-z]+)?) (\\d+(?:\\.\\d+)?) (" + UNIT_PATTERN + ")[.!?]*$", "i"
+  );
+  const unresolved = new Set<string>();
+  for (const original of clauses) {
+    // Feed product-first speech through the same pricing and conversion path.
+    let clause = original.replace(trailingQuantity, "$2 $3 $1")
+      .replace(/\b(kg|kilo|gram|litre|liter|litar) to /g, "$1 ");
+    // Spoken orders often end with the weight after a delivery instruction.
+    // Only bind it to a single unambiguous product, never silently default to one.
+    const delayed = clause.match(new RegExp("^([^0-9]+?) (\\d+(?:\\.\\d+)?) (" + UNIT_PATTERN + ")[.!?]*$"));
+    if (delayed && delayed[1] && /\b(?:bh?ij\w+|bhej\w*|dena|chahie|chahiye|dijie|dijiye|please|send)\b/.test(delayed[1])) {
+      const prefix = delayed[1];
+      const matches = catalog.flatMap(sku => {
+        const alias = sku.aliases.find(name => new RegExp("\\b" + escapeRegExp(name) + "\\b", "i").test(prefix));
+        return alias ? [alias] : [];
+      });
+      if (matches.length !== 1) {
+        unresolved.add(original);
+        continue;
+      }
+      clause = delayed[2] + " " + delayed[3] + " " + matches[0];
+    }
     let clauseMatched = false;
     let hasNonPositiveExplicitQty = false;
     for (const match of clause.matchAll(itemWithOptionalPriceRegex)) {
@@ -729,6 +795,7 @@ export function parseSandboxUtterance(
       }
 
       const cleanPhrase = rawPhrase
+        .replace(/\s+(kar|dena|dijiye|dijie|dejiye|chahiye|chahie|please|cash|upi|udhar|udhaar|online|likho|jodo|jod|likh|de|bhi|baki|baaki)$/i, "")
         .replace(/\b(bhai|ji|na|ke|ka|ki|ko|no|ni|nu|la|k|mein|me|ma|madhye|ta|aaya|kharida)\b/gi, " ")
         .replace(/\s+/g, " ")
         .trim();
@@ -740,6 +807,15 @@ export function parseSandboxUtterance(
       const best = matches[0];
 
       if (best) {
+        const isVolume = /^(ml|l|litre|liter|litar)$/.test(rawItemUnit);
+        const isWeight = /^(kg|keji|kilo|g|gram|graam)$/.test(rawItemUnit);
+        const units = rawItemUnit === "ml" ? rawQty / 1000 : rawQty;
+        if ((isVolume && best.unitLabel !== "litre") ||
+            (isWeight && best.unitLabel !== "kg") ||
+            (best.skuType === "packed" && !Number.isInteger(units))) {
+          unresolved.add(original);
+          continue;
+        }
         for (const m of matches) {
           if (!candidateSkus.some((s) => s.skuId === m.skuId)) {
             candidateSkus.push(m);
@@ -762,8 +838,8 @@ export function parseSandboxUtterance(
           effectiveBillingUnits = rawQty * 50; // Default 50kg standard Indian bori when intake overrides weren't set
           quantityBase = Math.max(1, Math.round(effectiveBillingUnits * baseMult));
         } else {
-          effectiveBillingUnits = rawQty;
-          quantityBase = Math.max(1, Math.round(rawQty * baseMult));
+          effectiveBillingUnits = units;
+          quantityBase = Math.max(1, Math.round(units * baseMult));
         }
 
         const lineTotalPaise = Math.max(0, Math.round(effectiveBillingUnits * unitPricePaise));
@@ -797,6 +873,9 @@ export function parseSandboxUtterance(
           `Unlisted item "${cleanPhrase}" priced from speech at ₹${formatPaiseAsRupees(unitPricePaise)}.`
         );
         clauseMatched = true;
+      } else if (rawItemUnit || (clauses.length > 1 && matchIndex === 0 &&
+          !new RegExp("^" + paidOrUpiLookahead + "\\b", "i").test(rawPhrase))) {
+        unresolved.add(original);
       }
     }
 
@@ -805,7 +884,10 @@ export function parseSandboxUtterance(
       `^\\d+(?:\\.\\d+)?\\s*(?:${CURRENCY_PATTERN}|${paidOrUpiLookahead})\\b`,
       "i"
     ).test(clause);
-    if (!clauseMatched && !hasNonPositiveExplicitQty && !isPurePaymentClause) {
+    if (!clauseMatched && !isPurePaymentClause && new RegExp("\\d\\s*(?:" + UNIT_PATTERN + ")\\b").test(clause)) {
+      unresolved.add(original);
+    }
+    if (!clauseMatched && !hasNonPositiveExplicitQty && !isPurePaymentClause && !unresolved.has(original)) {
       const sortedAliases = catalog
         .flatMap((sku) => sku.aliases.map((alias) => ({ sku, alias })))
         .sort((a, b) => b.alias.length - a.alias.length);
@@ -850,15 +932,26 @@ export function parseSandboxUtterance(
   const cashMatch = normalized.match(
     new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${CURRENCY_PATTERN}\\s*)?${paidVerbs}\\b`, "i")
   );
-  const upiPaise = upiMatch ? rupeesToPaise(Number(upiMatch[1])) : 0;
+  let upiPaise = upiMatch ? rupeesToPaise(Number(upiMatch[1])) : 0;
   let cashPaise = cashMatch ? rupeesToPaise(Number(cashMatch[1])) : 0;
 
+  const toUpi = /\b(?:baki|baaki|rest|remaining)\s+(?:upi|gpay|phonepe|paytm|online)\b/.test(normalized);
+  const toCash = /\b(?:baki|baaki|rest|remaining)\s+(?:cash|nakad)\b/.test(normalized);
+  const hasUpi = /\b(?:upi|gpay|phonepe|paytm|online)\b/.test(normalized);
+  const hasCreditKeyword = /\b(baaki|baki|udhaar|udhar|udhari|khata\w*|khate\w*|khatu\w*|credit)\b/i.test(normalized);
+  if (subtotalPaise > 0) {
+    if (!upiMatch && (toUpi || (hasUpi && !cashMatch && !hasCreditKeyword))) {
+      upiPaise = Math.max(0, subtotalPaise - cashPaise);
+    } else if (toCash && !cashMatch) {
+      cashPaise = Math.max(0, subtotalPaise - upiPaise);
+    }
+  }
   const paidPaise = cashPaise + upiPaise;
-  const hasCreditKeyword = /\b(baaki|baki|udhaar|udhar|khata\w*|khate\w*|khatu\w*|credit)\b/i.test(normalized);
   const matchedCustomer = uniqueCustomers.length === 1 ? uniqueCustomers[0] : undefined;
 
   // Handle pure udhaar settlement payment (e.g. "Ramesh ne 200 rupaye jama kiye" with 0 items)
-  if (!isPurchaseIntent && items.length === 0 && paidPaise > 0) {
+  if (!isPurchaseIntent && items.length === 0 && paidPaise > 0 && !unresolved.size) {
+    const missingSale = /\b(?:baaki|baki|remaining|rest)\s+(?:udhaar|udhar|credit|khate|khata)\b/.test(normalized);
     const paymentDraft: TransactionDraft = {
       intent: "PAYMENT",
       rawTranscript: trimmed,
@@ -866,7 +959,7 @@ export function parseSandboxUtterance(
       items: [],
       paymentSplit: { cashPaise, upiPaise, udhaarPaise: 0 },
       needsConfirmation: true,
-      ambiguousFields: uniqueCustomers.length > 1 ? ["customerId"] : []
+      ambiguousFields: [...(uniqueCustomers.length > 1 ? ["customerId"] : []), ...(missingSale ? ["items"] : [])]
     };
     return {
       draft: paymentDraft,
@@ -876,10 +969,11 @@ export function parseSandboxUtterance(
       taxPaise: 0,
       candidateCustomers: uniqueCustomers,
       candidateSkus,
-      warnings:
-        uniqueCustomers.length > 1
-          ? [`Multiple customers matched (${uniqueCustomers.map((c) => c.displayName).join(" vs ")})`]
-          : []
+      warnings: [
+        ...(uniqueCustomers.length > 1
+          ? [`Multiple customers matched (${uniqueCustomers.map((c) => c.displayName).join(" vs ")})`] : []),
+        ...(missingSale ? ["Include the items and quantities before splitting cash and credit."] : [])
+      ]
     };
   }
 
@@ -893,6 +987,13 @@ export function parseSandboxUtterance(
   }
 
   const ambiguousFields: string[] = [];
+  if (items.length && /\b(?:kya (?:bhav|bhaw|ret|rate|dam)|kitne (?:rupaye|rupe|kilo)|what (?:price|rate)|how much)\b/i.test(normalized)) {
+    unresolved.add(normalized);
+  }
+  if (unresolved.size) {
+    ambiguousFields.push("unresolvedItem");
+    for (const phrase of unresolved) warnings.push('Check item and unit: "' + phrase + '"');
+  }
   if (uniqueCustomers.length > 1) {
     ambiguousFields.push("customerId");
     warnings.push(`Multiple customers matched (${uniqueCustomers.map((c) => c.displayName).join(" vs ")})`);

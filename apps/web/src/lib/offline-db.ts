@@ -29,6 +29,7 @@ export interface HoldCartState {
   id: string;
   label: string;
   transcript: string;
+  needsSpeechReview?: boolean;
   parsed: SandboxParseResult | null;
   selectedCustomer: SeedCustomer | null;
   dueDateIso: string;

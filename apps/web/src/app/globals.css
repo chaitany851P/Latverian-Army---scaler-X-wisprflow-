@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+.shop-desk :is(button, a, select, input, textarea):focus-visible,
+.storefront :is(button, a, select):focus-visible {
+  outline: 3px solid #08755d;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white;
+}
+.shop-desk { font-variant-numeric: tabular-nums; }
+.shop-desk :is(button, select):enabled { cursor: pointer; }
+.shop-desk :is(button, select):disabled { cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  .shop-desk *, .storefront * { animation: none !important; transition: none !important; }
+}
+
 @theme inline {
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;

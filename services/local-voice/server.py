@@ -1,120 +1,95 @@
+import asyncio
 import os
-import subprocess
-import tempfile
 from contextlib import asynccontextmanager
 from functools import lru_cache
+from pathlib import Path
 from typing import Optional
 
-import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from faster_whisper import WhisperModel
 from starlette.concurrency import run_in_threadpool
 
-MODEL_SIZE = os.getenv("WHISPER_MODEL", "small")
+from recognition import AudioError, decode_clip, recognize
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+MODELS = ROOT / ".cache/speech/models"
+DEFAULT_BASE = str(MODELS / "base") if (MODELS / "base/model.bin").is_file() else "small"
+MODEL_SIZE = os.getenv("WHISPER_MODEL", DEFAULT_BASE)
+DEFAULT_HI = next((str(MODELS / name) for name in ("counter", "hi")
+                   if (MODELS / name / "profile.json").is_file() and (MODELS / name / "model.bin").is_file()), "")
+HINDI_MODEL = os.getenv("WHISPER_HI_MODEL", DEFAULT_HI)
 DEVICE = os.getenv("WHISPER_DEVICE", "auto")
 COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
-SAMPLE_RATE = 16000
 
 
-@lru_cache(maxsize=1)
-def get_model() -> WhisperModel:
-    resolved_device = DEVICE
-    if resolved_device == "auto":
-        try:
-            import ctranslate2
+@lru_cache(maxsize=2)
+def get_model(path: str) -> WhisperModel:
+    device = DEVICE
+    if device == "auto":
+        # Windows can have a CUDA driver without the cuDNN/cuBLAS runtime.
+        import ctranslate2
 
-            resolved_device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
-        except Exception:
-            resolved_device = "cpu"
-    return WhisperModel(MODEL_SIZE, device=resolved_device, compute_type=COMPUTE_TYPE)
+        device = "cuda" if os.name != "nt" and ctranslate2.get_cuda_device_count() else "cpu"
+    return WhisperModel(path, device=device, compute_type=COMPUTE_TYPE)
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
-    await run_in_threadpool(get_model)
+async def lifespan(app: FastAPI):
+    app.state.inference = asyncio.Semaphore(1)
+    if HINDI_MODEL:
+        if not (Path(HINDI_MODEL) / "model.bin").is_file():
+            raise RuntimeError("WHISPER_HI_MODEL must point at a local CTranslate2 model directory")
+        await run_in_threadpool(get_model, HINDI_MODEL)
+    await run_in_threadpool(get_model, MODEL_SIZE)
     yield
+    get_model.cache_clear()
 
 
-app = FastAPI(title="MunimJi Local ASR (faster-whisper)", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="MunimJi Local ASR (faster-whisper)", version="0.2.0", lifespan=lifespan)
 
 
-def _decode_audio_ffmpeg(file_path: str) -> np.ndarray:
-    proc = subprocess.run(
-        [
-            "ffmpeg",
-            "-nostdin",
-            "-threads",
-            "0",
-            "-i",
-            file_path,
-            "-f",
-            "f32le",
-            "-acodec",
-            "pcm_f32le",
-            "-ac",
-            "1",
-            "-ar",
-            str(SAMPLE_RATE),
-            "pipe:1",
-        ],
-        capture_output=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(f"ffmpeg decode failed: {proc.stderr.decode('utf-8', errors='ignore')[:200]}")
-    return np.frombuffer(proc.stdout, dtype=np.float32)
+def language_id(code: Optional[str]) -> Optional[str]:
+    tag = (code or "").strip().lower().replace("_", "-").split("-")[0]
+    if tag in {"hinglish", "hi"}:
+        return "hi"
+    return tag if tag and tag not in {"auto", "unknown"} else None
 
 
-def _run_whisper_sync(tmp_path: str, lang: Optional[str]) -> tuple[str, str]:
-    audio_np = _decode_audio_ffmpeg(tmp_path)
-    if audio_np.size == 0:
-        return "", (lang or "unknown")
-    model = get_model()
-    segments, info = model.transcribe(
-        audio_np,
-        language=lang,
-        vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 300},
-        beam_size=3,
-    )
-    transcript = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
-    return transcript, (info.language or lang or "unknown")
+def _run_whisper_sync(data: bytes, language: Optional[str]):
+    samples = decode_clip(data)
+    adapted = bool(language == "hi" and HINDI_MODEL)
+    model = get_model(HINDI_MODEL if adapted else MODEL_SIZE)
+    result = recognize(model, samples, language, adapted=adapted)
+    return {
+        "transcript": result.text,
+        "language_code": result.language,
+        "provider": "faster-whisper",
+        "profile": "hindi-hinglish" if adapted else "multilingual",
+        "needs_review": result.review,
+    }
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "engine": "SYSTRAN/faster-whisper", "model": MODEL_SIZE}
+def health():
+    return {
+        "status": "ok", "engine": "SYSTRAN/faster-whisper", "model": Path(MODEL_SIZE).name,
+        "hindi_profile": bool(HINDI_MODEL),
+        "hindi_model": Path(HINDI_MODEL).name if HINDI_MODEL else None,
+    }
 
 
 @app.post("/transcribe")
-async def transcribe(
-    file: UploadFile = File(...),
-    language_code: Optional[str] = Form(default=None),
-) -> dict[str, str]:
-    raw_bytes = await file.read(MAX_AUDIO_BYTES + 1)
-    if len(raw_bytes) > MAX_AUDIO_BYTES:
+async def transcribe(file: UploadFile = File(...), language_code: Optional[str] = Form(default=None)):
+    data = await file.read(MAX_AUDIO_BYTES + 1)
+    if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail="Audio clip exceeds 15MB limit")
-    if len(raw_bytes) < 256:
+    if len(data) < 256:
         raise HTTPException(status_code=400, detail="Audio buffer too short")
-
-    lang = None
-    if language_code and language_code != "unknown":
-        lang = language_code.split("-")[0].strip().lower() or None
-
-    suffix = os.path.splitext(file.filename or "speech.webm")[1] or ".webm"
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-            tmp_path = tmp.name
-            tmp.write(raw_bytes)
-        transcript, detected_lang = await run_in_threadpool(_run_whisper_sync, tmp_path, lang)
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
-            os.unlink(tmp_path)
-
-    return {
-        "transcript": transcript,
-        "language_code": detected_lang,
-        "provider": "faster-whisper",
-    }
+    async with app.state.inference:
+        try:
+            return await run_in_threadpool(_run_whisper_sync, data, language_id(language_code))
+        except AudioError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Unsupported language or audio") from exc
