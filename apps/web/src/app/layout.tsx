@@ -22,9 +22,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "M.U.N.I.M.J.I. — Journal Intelligence",
+  title: "MunimJi · Shop counter",
   description:
-    "M.U.N.I.M.J.I. (Multilingual Utility for Natural Interpretation and Money Management · Journal Intelligence): voice bookkeeping, customer khata, inventory, purchase & daily Galla accounting."
+    "Voice billing, customer accounts, stock and cash tracking for Indian shops."
 };
 
 export const viewport: Viewport = {
@@ -36,11 +36,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html
       lang="en"
       className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}
-      suppressHydrationWarning
     >
       <body
         className="min-h-screen bg-[#F7F6F2] font-sans text-stone-900 antialiased selection:bg-emerald-100 selection:text-emerald-950"
-        suppressHydrationWarning
       >
         <NextIntlClientProvider locale="en" messages={enMessages}>
           <WorkspaceProvider>

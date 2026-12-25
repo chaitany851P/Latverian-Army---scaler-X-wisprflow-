@@ -7,6 +7,36 @@
   box-shadow: 0 0 0 3px white;
 }
 .shop-desk { font-variant-numeric: tabular-nums; }
+.order-pad {
+  display: grid;
+  background-color: #f1f0e9;
+  border: 1px solid #d9d7ce;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.paper-bill {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: clamp(20px, 3vw, 36px);
+  background: #fff;
+  border-top: 1px dashed #a9aaa2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .order-pad { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .paper-bill { border-top: none; border-left: 1px dashed #a9aaa2; }
+}
+.shop-desk #counter-receipt { font-variant-numeric: tabular-nums; }
+.shop-desk #counter-receipt :is(input, button) { min-height: 42px; }
+.shop-desk #counter-receipt .vk-mono-num { letter-spacing: -.02em; }
+.shop-desk #counter-receipt input { min-width: 0; }
+.shop-desk #counter-receipt :is(p,span) { overflow-wrap: anywhere; }
+.shop-desk :is(button,a,select) { border-radius: 7px; }
+.shop-desk .counter-entry { border-bottom: 1px solid #d6dad7; padding-bottom: 1rem; }
+.shop-desk .counter-entry textarea { min-height: 5.25rem; }
+.shop-desk .counter-entry summary { list-style: revert; }
 .shop-desk :is(button, select):enabled { cursor: pointer; }
 .shop-desk :is(button, select):disabled { cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {

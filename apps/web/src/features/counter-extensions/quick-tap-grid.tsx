@@ -10,7 +10,7 @@ import {
   type BootstrapProduct,
   type StorePreset
 } from "@voicekhata/shared";
-import { AlertCircle, Plus, Zap } from "lucide-react";
+import { AlertCircle, Check, ChevronRight, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { getEnterpriseLabels } from "../../messages/enterprise-labels";
@@ -38,11 +38,17 @@ export function QuickTapGrid({
   const [selectedUnitCode, setSelectedUnitCode] = useState("");
   const [stockError, setStockError] = useState<string | null>(null);
 
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(40);
+  const hi = locale === "hi";
   const list = useMemo(() => {
-    if (!products || products.length === 0) return [];
-    const frequent = products.filter((p) => p.isFrequent);
-    return (frequent.length > 0 ? frequent : products).slice(0, 12);
-  }, [products]);
+    const terms = query.trim().toLowerCase().split(/\s+/);
+    return (products ?? []).filter(p => {
+      if (p.isActive === false) return false;
+      const text = [p.canonicalName, p.skuCode, p.categoryName, ...p.aliases].join(" ").toLowerCase();
+      return terms.every(term => text.includes(term));
+    }).sort((a, b) => Number(b.isFrequent) - Number(a.isFrequent));
+  }, [products, query]);
 
   const activeProduct = useMemo(
     () => list.find((p) => p.id === selectedProductId) ?? null,
@@ -103,7 +109,7 @@ export function QuickTapGrid({
         )
       : 0;
 
-  if (list.length === 0) {
+  if (!products?.length) {
     return null;
   }
 
@@ -143,19 +149,22 @@ export function QuickTapGrid({
   return (
     <section
       aria-label={labels.counter.quickTapTitle}
-      className="space-y-3 rounded-2xl border border-stone-200/90 bg-white p-4 shadow-[0_1px_6px_rgba(28,25,23,0.04)] sm:p-5"
+      className="flex flex-col gap-3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-            <Zap className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <h2 className="text-sm font-bold uppercase tracking-wider text-stone-900">
-            {labels.counter.quickTapTitle}
-          </h2>
-        </div>
-        <span className="text-xs font-medium text-stone-500">{labels.counter.quickTapHint}</span>
-      </div>
+      <label className="flex min-h-12 items-center gap-3 rounded-lg border border-stone-300 bg-white px-3 focus-within:ring-2 focus-within:ring-emerald-700">
+        <Search aria-hidden="true" className="size-5 shrink-0 text-stone-500" />
+        <input type="search" value={query} className="min-w-0 flex-1 text-base"
+          placeholder={hi ? "सामान का नाम या कोड खोजें" : "Find an item by name or code"}
+          aria-label={hi ? "सामान खोजें" : "Search products"}
+          onChange={event => {
+            setQuery(event.target.value);
+            setLimit(40);
+            setSelectedProductId(null);
+            setStockError(null);
+          }} />
+        <span role="status" className="text-sm text-stone-600">{list.length}</span>
+      </label>
+      {!list.length && <p role="status">{hi ? "कोई सामान नहीं मिला। दूसरा नाम आज़माएँ।" : "No matching products. Try another name or code."}</p>}
 
       {stockError ? (
         <div
@@ -167,18 +176,19 @@ export function QuickTapGrid({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {list.map((prod) => {
+      <div className="order-last max-h-72 divide-y divide-stone-200 overflow-y-auto rounded-lg border-stone-200 bg-white not-empty:border">
+        {list.slice(0, limit).map((prod) => {
           const isSelected = prod.id === activeProduct?.id;
           const outOfStock = prod.availableQtyBase <= 0;
           return (
             <button
               key={prod.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => {
                 setStockError(null);
                 if (isSelected) {
-                  addWithStockCheck(prod, Math.max(1, prod.sellUnitBaseQty));
+                  setSelectedProductId(null);
                 } else {
                   setSelectedProductId(prod.id);
                   setCustomQty("1");
@@ -190,20 +200,17 @@ export function QuickTapGrid({
                   setSelectedUnitCode(units[0]?.code ?? prod.baseUnit);
                 }
               }}
-              className={`group flex min-h-[76px] cursor-pointer flex-col items-start justify-between rounded-xl border px-3 py-2.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+              className={`grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-2 text-left text-sm focus-visible:-outline-offset-4 ${
                 isSelected
-                  ? "border-emerald-700 bg-emerald-50/70 ring-1 ring-emerald-700/30"
+                  ? "bg-emerald-50 text-emerald-950"
                   : outOfStock
-                    ? "border-stone-200 bg-stone-50 opacity-70"
-                    : "border-stone-200 bg-[#FAF9F6] hover:border-emerald-600/60 hover:bg-emerald-50/40"
+                    ? "bg-stone-50 text-stone-600"
+                    : "hover:bg-stone-50"
               }`}
             >
-              <span className="flex w-full items-start justify-between gap-1 text-xs font-bold leading-snug text-stone-900">
-                <span className="line-clamp-2">{prod.canonicalName}</span>
-                <Plus className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
-              </span>
-              <span className="vk-mono-num mt-1.5 text-[11px] font-medium text-stone-600">
-                ₹{formatPaiseAsRupees(prod.sellPricePaise)}/{prod.sellUnitName} ·{" "}
+              <span className="break-words font-semibold">
+                {prod.canonicalName}
+                <span className="block text-xs font-normal text-stone-600">
                 {outOfStock
                   ? ent.quickTapExtra.outOfStockBadge
                   : formatBaseQty(
@@ -212,10 +219,19 @@ export function QuickTapGrid({
                       prod.sellUnitName,
                       prod.sellUnitBaseQty
                     )}
+                </span>
               </span>
+              <span className="font-semibold">₹{formatPaiseAsRupees(prod.sellPricePaise)}<span className="text-xs font-normal">/{prod.sellUnitName}</span></span>
+              {isSelected ? <Check aria-hidden="true" className="size-4 text-emerald-800" /> : <ChevronRight aria-hidden="true" className="size-4 text-stone-500" />}
             </button>
           );
         })}
+        {list.length > limit && (
+          <button type="button" className="min-h-11 w-full font-semibold text-emerald-900"
+            onClick={() => setLimit(previous => previous + 40)}>
+            {hi ? "और सामान देखें" : "Show more products"}
+          </button>
+        )}
       </div>
 
       {/* Dynamic Unit & Quantity Bar driven completely by selected product's baseUnit/presets */}
@@ -229,7 +245,7 @@ export function QuickTapGrid({
                   key={opt.label}
                   type="button"
                   onClick={() => addWithStockCheck(activeProduct, opt.qtyBase)}
-                  className="vk-mono-num rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                  className="vk-mono-num min-h-11 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
                 >
                   +{opt.label} (₹{formatPaiseAsRupees(opt.pricePaise)})
                 </button>

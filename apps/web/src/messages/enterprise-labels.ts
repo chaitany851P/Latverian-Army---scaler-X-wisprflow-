@@ -249,28 +249,28 @@ const EN_ENTERPRISE: EnterpriseLabels = {
       "See what sold, who owes you and how much cash should be in the drawer.",
     features: [
       {
-        title: "Real-Time Voice Counter",
-        desc: "Speak natural Hindi, Hinglish, or Gujarati orders and convert them to itemized bills with live stock checks."
+        title: "How does voice billing work?",
+        desc: "Say the items and quantities in one order. Correct any words the microphone missed, check the prices and confirm the bill."
       },
       {
-        title: "Dynamic Stock & Purchase CRUD",
-        desc: "Manage loose or packed units (kg, g, L, ml, pcs, pack), batches, purchase bills, and complete price audit trails."
+        title: "Can I sell loose goods and packs?",
+        desc: "Choose a selling unit for each product. Enter a weight, volume or pack count to calculate the line total."
       },
       {
-        title: "Daily Galla & Date History",
-        desc: "Direct cash entries, configurable midnight reset rules, low-cash threshold alerts, and full date-wise history."
+        title: "How do I check the cash drawer?",
+        desc: "Open Galla to see the day’s cash entries or look up the balance for an earlier date."
       },
       {
-        title: "Clean Customer Khata",
-        desc: "Sort receivables by highest due, lowest balance, or due date without confusing labels—every paisa persisted in DB."
+        title: "Who still owes me money?",
+        desc: "Open Khata and sort customer balances by amount or due date."
       },
       {
-        title: "AI Pricing & Dead-Stock Copilot",
-        desc: "Gemini-powered product analysis highlights zero-sale inventory, trapped capital, and safe margin adjustments."
+        title: "Which items are sitting on the shelf?",
+        desc: "Review products with no recent sales and see how much money is tied up in them."
       },
       {
-        title: "Business Profit Analytics",
-        desc: "Switch between Today, Week, Month, Year, or Custom dates to track Sales, COGS, Expenses, and Net Profit."
+        title: "How much did the shop earn?",
+        desc: "Choose a date range in Analysis to compare sales with the cost of goods and other expenses."
       }
     ],
     trustStrip: "Review every voice order before saving a sale."

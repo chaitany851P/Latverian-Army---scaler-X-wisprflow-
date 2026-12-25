@@ -7,6 +7,7 @@ import {
   BookOpen,
   CheckCircle2,
   CloudOff,
+  Menu,
   Languages,
   Lock,
   LogIn,
@@ -29,6 +30,8 @@ import { useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
+  DialogTrigger,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle
@@ -181,25 +184,25 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="shop-desk min-h-screen bg-[#f4f7f6] pb-24 text-stone-900 md:pb-12 xl:pl-60">
+    <div className="shop-desk min-h-screen bg-[#f8f8f6] pb-24 text-stone-900 md:pb-12 xl:pl-56">
       <a className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:z-50 focus:bg-white focus:p-3" href="#shop-view">
         {locale === "hi" ? "मुख्य भाग पर जाएँ" : "Skip to content"}
       </a>
       <header className="z-30 border-b border-stone-200/90 bg-white xl:sticky xl:top-0">
-        <div className="fixed inset-y-0 left-0 hidden w-60 flex-col overflow-y-auto bg-[#102f2b] px-4 py-6 text-white xl:flex">
+        <div className="fixed inset-y-0 left-0 hidden w-56 flex-col overflow-y-auto border-r border-stone-200 bg-white px-4 py-5 text-stone-900 xl:flex">
           <Link href="/counter" className="mb-8 flex items-center gap-3 px-2 text-2xl font-bold tracking-tight">
-            <span className="grid size-10 place-items-center rounded-xl bg-[#b3f5bf] text-[#103c31]"><Store aria-hidden="true" /></span>
+            <span className="grid size-9 place-items-center rounded-md bg-emerald-800 text-white"><Store aria-hidden="true" className="size-5" /></span>
             MunimJi
           </Link>
-          <div className="mb-5 border-y border-white/15 px-2 py-4">
+          <div className="mb-5 border-y border-stone-200 px-2 py-4">
             <p className="break-words font-semibold">{activeShop.name}</p>
-            <p className="mt-1 text-xs text-emerald-100/80">{labels.presets[activeShop.presetType]}</p>
+            <p className="mt-1 text-sm text-stone-600">{labels.presets[activeShop.presetType]}</p>
           </div>
           <nav aria-label={locale === "hi" ? "दुकान" : "Shop"} className="space-y-1">
             {navItems.map(({href,label,icon: Icon}) => {
               const active = isRouteActive(pathname, href);
               return <Link key={href} href={href} aria-current={active ? "page" : undefined}
-                className={`flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold ${active ? "bg-[#b3f5bf] text-[#103c31]" : "text-emerald-50 hover:bg-white/10"}`}>
+                className={`flex min-h-11 items-center gap-3 px-3 text-sm ${active ? "bg-emerald-50 font-bold text-emerald-900" : "font-medium text-stone-700 hover:bg-stone-100"}`}>
                 <Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}
               </Link>;
             })}
@@ -472,8 +475,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         aria-label="Mobile Bottom Navigation"
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur-md md:hidden"
       >
-        <div className="mx-auto flex max-w-xl items-center justify-between gap-0.5 overflow-x-auto px-1.5 py-1.5">
-          {navItems.map((item) => {
+        <div className="mx-auto grid max-w-xl grid-cols-5 items-center gap-0.5 px-1 py-1.5 pb-[max(6px,env(safe-area-inset-bottom))]">
+          {navItems.slice(0,4).map((item) => {
             const Icon = item.icon;
             const active = isRouteActive(pathname, item.href);
             return (
@@ -495,6 +498,24 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
+          <Dialog>
+            <DialogTrigger className="flex min-h-12 flex-col items-center justify-center gap-1 text-xs font-semibold">
+              <Menu className="size-5" aria-hidden="true" />
+              {locale === "hi" ? "और" : "More"}
+            </DialogTrigger>
+            <DialogContent className="max-h-[85dvh] overflow-y-auto">
+              <DialogTitle className="mb-4 mr-8 font-bold">{activeShop.name}</DialogTitle>
+              <DialogDescription className="sr-only">{locale === "hi" ? "दुकान" : "Shop navigation"}</DialogDescription>
+              {navItems.map(({href,label,icon: Icon}) => (
+                <DialogClose key={href} asChild>
+                  <Link href={href} aria-current={isRouteActive(pathname, href) ? "page" : undefined}
+                    className="flex min-h-12 items-center gap-3 border-t border-stone-200 text-sm aria-[current=page]:font-bold aria-[current=page]:text-emerald-800">
+                    <Icon aria-hidden="true" className="size-5" />{label}
+                  </Link>
+                </DialogClose>
+              ))}
+            </DialogContent>
+          </Dialog>
         </div>
       </nav>
 

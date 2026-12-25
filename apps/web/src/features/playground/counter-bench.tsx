@@ -751,7 +751,6 @@ export function CounterBench(props: CounterBenchProps = {}) {
             ? "mx-auto flex w-full flex-col gap-5 px-4 py-6 sm:px-6"
             : "mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6"
         }
-        suppressHydrationWarning
       >
         <h1 className="text-2xl font-extrabold tracking-tight text-stone-950">{t("title")}</h1>
         <p className="text-sm text-stone-600">{localeCfg.ui.subtitle}</p>
@@ -766,7 +765,6 @@ export function CounterBench(props: CounterBenchProps = {}) {
           ? "mx-auto flex w-full flex-col gap-5 px-4 py-5 sm:px-6"
           : "mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6"
       }
-      suppressHydrationWarning
     >
       {mode === "standalone" ? (
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200 pb-4">
@@ -840,7 +838,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
         <TabsContent value="counter" className={mode === "embedded" ? "mt-0" : "mt-4"}>
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
             {/* LEFT PANE: Hold Carts + Signature Voice Command Stage + Quick-Tap Shelf */}
-            <div className="space-y-5 lg:col-span-7">
+            <div className="min-w-0 space-y-5 lg:col-span-7">
               {/* Multi-cart hold rail */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -860,7 +858,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                             : "border border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50"
                         }`}
                       >
-                        <span>{cart.label}</span>
+                        <span>{locale === "hi" ? cart.label.replace(/^Cart /, "बिल ") : cart.label}</span>
                         {itemCount > 0 ? (
                           <span
                             className={`vk-mono-num rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
@@ -892,24 +890,12 @@ export function CounterBench(props: CounterBenchProps = {}) {
               </div>
 
               {/* Signature Voice Command Stage */}
-              <section aria-label={locale === "hi" ? "ऑर्डर" : "Order entry"} className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-[0_2px_12px_-4px_rgba(28,25,23,0.06)]">
+              <section aria-label={locale === "hi" ? "ऑर्डर" : "Order entry"} className="counter-entry">
                 <VoiceStrip input={voice} locale={locale} busy={parsingDraft} />
 
-                {/* Primary Controls + Live Transcript Well */}
-                <div className="space-y-4 p-4 sm:p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label htmlFor="counter-transcript" className="text-lg font-bold tracking-tight text-[#123d34]">
-                      {locale === "hi" ? "ऑर्डर बोलें या लिखें" : locale === "en" ? "Speak or type an order" : localeCfg.ui.speakBtn}
-                    </label>
-                    {activeCart.transcript && !busy && (
-                      <button type="button" className="min-h-10 rounded-lg px-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
-                        onClick={() => { const field = document.querySelector<HTMLTextAreaElement>("#counter-transcript"); field?.focus(); field?.select(); }}>
-                        {locale === "hi" ? "पूरा टेक्स्ट चुनें" : "Select all"}
-                      </button>
-                    )}
-                  </div>
+                <div className="space-y-3 pt-3">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-                    <div className="relative flex shrink-0 items-center justify-center sm:w-36">
+                    <div className="relative flex shrink-0 items-center justify-center sm:w-32">
                       {isListening ? (
                         <span
                           aria-hidden="true"
@@ -923,7 +909,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                         disabled={isParsing && !isListening}
                         aria-pressed={isListening}
                         onClick={() => { setSpeechStatus(null); void voice.toggle(); }}
-                        className="relative h-14 w-full rounded-xl text-base font-bold tracking-tight sm:h-full"
+                        className="relative h-12 w-full text-base font-semibold sm:h-full sm:flex-col"
                       >
                         {isListening ? (
                           <MicOff className="h-5 w-5" />
@@ -940,7 +926,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                         aria-invalid={Boolean(needsEdit && !edited)}
                         aria-describedby="counter-feedback"
                         readOnly={isParsing || isListening}
-                        rows={3}
+                        rows={2}
                         aria-label={locale === "hi" ? "बोला या टाइप किया गया ऑर्डर" : "Voice or typed transcript"}
                         value={voice.interim || activeCart.transcript}
                         onChange={(e) => {
@@ -957,7 +943,7 @@ export function CounterBench(props: CounterBenchProps = {}) {
                           }
                         }}
                         placeholder={localeCfg.ui.placeholder}
-                        className="block min-h-20 w-full resize-y rounded-xl border border-stone-300 bg-white px-4 py-3 text-base font-medium text-stone-950 placeholder:text-stone-500 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 aria-invalid:border-amber-600 aria-invalid:bg-amber-50"
+                        className="block min-h-20 w-full resize-y rounded-lg border border-stone-300 bg-white px-4 py-3 text-base font-medium text-stone-950 placeholder:text-stone-500 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 aria-invalid:border-amber-600 aria-invalid:bg-amber-50"
                       />
                     </div>
                   </div>
@@ -1066,38 +1052,27 @@ export function CounterBench(props: CounterBenchProps = {}) {
               </section>
 
               {/* Quick-Tap Counter Shelf */}
-              <div inert={busy}>{props.slots?.quickTapCatalog?.(bridge)}</div>
+              <div inert={Boolean(busy || edited || activeCart.needsSpeechReview)}>
+                {props.slots?.quickTapCatalog?.(bridge)}
+              </div>
             </div>
 
             {/* RIGHT PANE: Pinned Live Thermal Draft Confirmation Slip */}
             <div id="counter-receipt" inert={Boolean(busy || edited || activeCart.needsSpeechReview)}
-              className="scroll-mt-36 inert:opacity-55 lg:col-span-5 lg:sticky lg:top-28">
+              className="min-w-0 scroll-mt-24 inert:opacity-55 lg:col-span-5 lg:sticky lg:top-24">
               {parsed ? (
-                <section className="overflow-hidden rounded-t-2xl border border-stone-200 bg-white shadow-[0_8px_28px_-8px_rgba(28,25,23,0.12)]">
-                  {/* Dark Ink Thermal Header Bar */}
-                  <div
-                    className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-white ${
-                      resolvedCustomer?.riskTier === "RED"
-                        ? "bg-red-950"
-                        : hasAmbiguity
-                          ? "bg-amber-950"
-                          : "bg-stone-950"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      {hasAmbiguity || resolvedCustomer?.riskTier === "RED" ? (
-                        <AlertTriangle className="h-4 w-4 text-amber-400" />
-                      ) : (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                      )}
-                      <span className="text-sm font-bold tracking-tight">
-                        {fl.counter.draftCardPrefix} · {fl.intents[parsed.draft.intent]}
-                      </span>
-                    </div>
-                    <span className="vk-mono-num rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-stone-200">
-                      {activeCart.source === "api" ? fl.counter.engineLive : fl.counter.engineOffline}
+                <section className="overflow-hidden rounded-lg border border-stone-300 bg-white">
+                  <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-5 py-4">
+                    <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900">
+                      {hasAmbiguity || resolvedCustomer?.riskTier === "RED"
+                        ? <AlertTriangle className="size-5 text-amber-700" aria-hidden="true" />
+                        : <FileText className="size-5 text-emerald-800" aria-hidden="true" />}
+                      {fl.counter.draftCardPrefix} · {fl.intents[parsed.draft.intent]}
+                    </h2>
+                    <span className="text-sm font-medium text-stone-600">
+                      {locale === "hi" ? activeCart.label.replace(/^Cart /, "बिल ") : activeCart.label}
                     </span>
-                  </div>
+                  </header>
 
                   <div className="space-y-4 p-4 sm:p-5">
                     {/* Interpreted Summary & Phonetics */}
@@ -1219,48 +1194,30 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       </div>
                     ) : null}
 
-                    {/* 4-Metric Financial Strip */}
-                    <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-stone-200/80 bg-[#F7F6F2] p-3 sm:grid-cols-4">
-                      <div className="flex flex-col justify-between">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                          {localeCfg.ui.totalLabel}
-                        </p>
-                        <p className="vk-mono-num mt-1 text-base font-extrabold text-stone-950">
-                          ₹{formatPaiseAsRupees(parsed.subtotalPaise)}
-                        </p>
+                    <dl className="space-y-2 border-y border-stone-200 py-4 text-sm text-stone-600">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 font-bold text-stone-950">
+                        <dt className="text-base">{localeCfg.ui.totalLabel}</dt>
+                        <dd className="vk-mono-num text-2xl">₹{formatPaiseAsRupees(parsed.subtotalPaise)}</dd>
                       </div>
-                      <div className="flex flex-col justify-between">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                          {localeCfg.ui.gstLabel}
-                        </p>
-                        <p className="vk-mono-num mt-1 text-sm font-semibold text-stone-700">
-                          ₹{formatPaiseAsRupees(parsed.taxPaise)}
-                        </p>
+                      <div className="flex justify-between gap-2">
+                        <dt>{localeCfg.ui.gstLabel}</dt><dd>₹{formatPaiseAsRupees(parsed.taxPaise)}</dd>
                       </div>
-                      <div className="flex flex-col justify-between">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                          {localeCfg.ui.paidLabel}
-                        </p>
-                        <p className="vk-mono-num mt-1 text-sm font-bold text-emerald-700">
-                          ₹{formatPaiseAsRupees(parsed.draft.paymentSplit.cashPaise + parsed.draft.paymentSplit.upiPaise)}
-                        </p>
+                      <div className="flex justify-between gap-2">
+                        <dt>{localeCfg.ui.paidLabel}</dt><dd>₹{formatPaiseAsRupees(parsed.draft.paymentSplit.cashPaise + parsed.draft.paymentSplit.upiPaise)}</dd>
                       </div>
-                      <div className="flex flex-col justify-between">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                          {localeCfg.ui.udhaarLabel}
-                        </p>
-                        <p className="vk-mono-num mt-1 text-sm font-bold text-amber-700">
-                          ₹{formatPaiseAsRupees(parsed.draft.paymentSplit.udhaarPaise)}
-                        </p>
-                      </div>
-                    </div>
+                      {parsed.draft.paymentSplit.udhaarPaise > 0 && (
+                        <div className="flex justify-between gap-2 font-semibold text-amber-900">
+                          <dt>{localeCfg.ui.udhaarLabel}</dt><dd>₹{formatPaiseAsRupees(parsed.draft.paymentSplit.udhaarPaise)}</dd>
+                        </div>
+                      )}
+                    </dl>
 
                     {/* Payment Split & Cash Keycaps */}
                     {parsed.draft.intent === "SALE" ||
                     parsed.draft.intent === "PAYMENT" ||
                     (parsed.draft.intent === "CORRECTION" &&
                       (parsed.draft.items.length > 0 || parsed.subtotalPaise > 0)) ? (
-                      <div className="space-y-3 rounded-xl border border-stone-200 bg-[#FAF9F6] p-3.5">
+                      <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs font-bold uppercase tracking-wider text-stone-600">
                             {fl.counter.paymentSplitTitle}
@@ -1464,36 +1421,19 @@ export function CounterBench(props: CounterBenchProps = {}) {
                       </div>
                     </div>
                   </div>
-                  <div className="vk-thermal-edge h-2 w-full bg-stone-200/70" aria-hidden="true" />
                 </section>
               ) : (
-                <section className="rounded-2xl border border-dashed border-stone-300 bg-white/75 p-6 text-center">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-stone-200 bg-[#F7F6F2] text-emerald-700">
-                    <FileText className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <h2 className="mt-3 text-base font-bold text-stone-900">
-                    {fl.counter.emptySlipTitle}
+                <section className="rounded-lg border border-stone-300 bg-white p-5">
+                  <h2 className="flex items-center gap-2 border-b border-stone-200 pb-4 text-lg font-bold">
+                    <FileText className="size-5 text-emerald-800" aria-hidden="true" />
+                    {locale === "hi" ? "बिल" : locale === "en" ? "Current bill" : fl.counter.draftCardPrefix}
                   </h2>
-                  <p className="mt-1 text-sm text-stone-600">
-                    {fl.counter.emptySlipSubtitle}
-                  </p>
-                  <div className="mt-4 flex flex-wrap justify-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void runParse(SAMPLE_UTTERANCES[1] ?? "", preset)}
-                    >
-                      {fl.counter.tryUdhaarDemo}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void runParse("Aaj galla mein kitna cash hona chahiye", preset)}
-                    >
-                      {fl.counter.tryPrivateQuery}
-                    </Button>
+                  <div className="py-10 text-center">
+                    <p className="font-semibold">{fl.counter.emptySlipTitle}</p>
+                    <p className="mt-2 text-sm text-stone-600">{fl.counter.emptySlipSubtitle}</p>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-dashed border-stone-300 pt-4 font-bold">
+                    {localeCfg.ui.totalLabel}<span className="vk-mono-num text-2xl">₹0.00</span>
                   </div>
                 </section>
               )}
